@@ -28,3 +28,23 @@ func TestInitializeReportsBuildVersion(t *testing.T) {
 		t.Fatalf("ServerInfo.Version = %q, want %q", got, version.Version)
 	}
 }
+
+// Indentation belongs to editor language configuration. Advertising on-type
+// formatting makes clients such as Zed preserve the current indentation and
+// then apply a second indentation edit from the server.
+func TestInitializeDoesNotAdvertiseOnTypeFormatting(t *testing.T) {
+	h := NewHandler()
+
+	res, err := h.Initialize(nil, &protocol.InitializeParams{})
+	if err != nil {
+		t.Fatalf("initialize: %v", err)
+	}
+
+	result, ok := res.(protocol.InitializeResult)
+	if !ok {
+		t.Fatalf("Initialize returned %T, want protocol.InitializeResult", res)
+	}
+	if result.Capabilities.DocumentOnTypeFormattingProvider != nil {
+		t.Fatal("server must not advertise documentOnTypeFormattingProvider")
+	}
+}

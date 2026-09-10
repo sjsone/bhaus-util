@@ -3,6 +3,7 @@ package language
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -12,13 +13,12 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
-// goFileName is the path of the single file the Go scaffolder emits.
-const goFileName = "scaffold.go"
-
 func init() { scaffold.Register(goScaffolder{}) }
 
 // goScaffolder emits rough Go source. Visibility maps to name casing, because Go
 // has no visibility keyword. Unions collapse to any, because Go has no sum types.
+// It creates folder paths that mirror the fully-qualified name (e.g.,
+// "Domain/Entity/User" -> package domain/entity, file domain/entity/user.go).
 type goScaffolder struct{}
 
 func (goScaffolder) Language() string { return "go" }
@@ -63,15 +63,16 @@ func (s goScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, erro
 		var f *scaffold.GeneratedFile
 		switch decl := d.(type) {
 		case *ast.ClassDecl:
-			f = s.classFile(decl.Name.Simple(), decl.Extends, scaffold.Members(decl.Members))
+			f = s.classFile(decl.Name, decl.Extends, scaffold.Members(decl.Members))
 		case *ast.StructDecl:
-			f = s.structFile(decl.Name.Simple(), nil, scaffold.Members(decl.Members))
+			f = s.structFile(decl.Name, nil, scaffold.Members(decl.Members))
 		case *ast.ProtocolDecl:
-			f = s.interfaceFile(decl.Name.Simple(), scaffold.Members(decl.Members))
+			f = s.interfaceFile(decl.Name, scaffold.Members(decl.Members))
 		case *ast.FunctionDecl:
-			f = s.functionFile(decl.Name.Simple(), decl.Params, decl.Result, scaffold.Intents(decl.Intents))
+			f = s.functionFile(decl.Name, decl.Params, decl.Result, scaffold.Intents(decl.Intents))
+		// EXTERN declarations produce no Go file - they mark types defined elsewhere.
 		case *ast.ExternDecl:
-			f = s.externFile(decl.Name.String())
+			// Skip - no file generated for EXTERN
 		}
 		// C4, INCLUDE and VERSION declarations produce no Go file.
 		if f != nil {
@@ -81,41 +82,189 @@ func (s goScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, erro
 	return files, nil
 }
 
+// goNamespaceAndPath splits a qualified name into its Go package name (the last
+// directory segment), type name (the last segment) and file path (segment directories
+// + "name.go"). For a single-segment name, the package is empty and the file is "name.go"
+// at the root.
+func goNamespaceAndPath(qn *ast.QualifiedName) (pkg, name, path string) {
+	segs := qn.Segments
+	name = segs[len(segs)-1].Name
+
+	// Build lowercase directory names for the path
+	lowerDirs := make([]string, 0, len(segs)-1)
+	for _, s := range segs[:len(segs)-1] {
+		lowerDirs = append(lowerDirs, strings.ToLower(s.Name))
+	}
+
+	// Package name is the last directory segment (e.g., "Domain/Entity/User" -> "entity")
+	pkg = goPackageName(qn)
+
+	if len(lowerDirs) > 0 {
+		path = strings.Join(lowerDirs, "/") + "/" + strings.ToLower(name) + ".go"
+	} else {
+		path = strings.ToLower(name) + ".go"
+	}
+	return pkg, name, path
+}
+
+// goPackageName returns the Go package name from a qualified name.
+// For multi-segment names (e.g., "Domain/Entity/User"), the package name is the
+// last directory segment in lowercase ("entity"). For single-segment names, it
+// returns the lowercase name.
+func goPackageName(qn *ast.QualifiedName) string {
+	segs := qn.Segments
+	if len(segs) == 0 {
+		return ""
+	}
+	if len(segs) == 1 {
+		return strings.ToLower(segs[0].Name)
+	}
+	// For multi-segment names, the package is the last directory segment
+	return strings.ToLower(segs[len(segs)-2].Name)
+}
+
+// goMemberTypes gathers every type referenced by a member set (property types,
+// method parameter types, method return types).
+func goMemberTypes(ms []ast.ClassMember) []ast.TypeRef {
+	var types []ast.TypeRef
+	for _, m := range ms {
+		switch member := m.(type) {
+		case *ast.PropertyMember:
+			types = append(types, member.Type)
+		case *ast.MethodMember:
+			for _, p := range member.Params {
+				types = append(types, p.Type)
+			}
+			types = append(types, member.ReturnType)
+		}
+	}
+	return types
+}
+
+// goAddTypeImports adds the imports needed for each type in types to set.
+func goAddTypeImports(set map[string]struct{}, currentPkg string, types []ast.TypeRef) {
+	for _, t := range types {
+		for _, qn := range scaffold.NamedTypesIn(t) {
+			goAddQN(set, currentPkg, qn)
+		}
+	}
+}
+
+// goAddQN records qn as an import in set when it is a qualified name in a
+// package other than currentPkg. Single-segment (same package or stdlib) and
+// same-package names need no import.
+func goAddQN(set map[string]struct{}, currentPkg string, qn *ast.QualifiedName) {
+	if qn == nil || !qn.IsPath() {
+		return
+	}
+	otherPkg := goPackageName(qn)
+	if otherPkg == currentPkg || otherPkg == "" {
+		return
+	}
+	// Build the import path from the qualified name (lowercase for Go packages)
+	segs := qn.Segments
+	var segNames []string
+	for _, s := range segs[:len(segs)-1] {
+		segNames = append(segNames, strings.ToLower(s.Name))
+	}
+	importPath := strings.Join(segNames, "/")
+	set[importPath] = struct{}{}
+}
+
+// goSortedImports returns the deduped import set as a sorted slice.
+func goSortedImports(set map[string]struct{}) []string {
+	imports := make([]string, 0, len(set))
+	for imp := range set {
+		imports = append(imports, imp)
+	}
+	sort.Strings(imports)
+	return imports
+}
+
 // classFile builds a Go file for a CLASS (struct + methods).
-func (s goScaffolder) classFile(name string, extends *ast.QualifiedName, ms []ast.ClassMember) *scaffold.GeneratedFile {
+func (s goScaffolder) classFile(name *ast.QualifiedName, extends *ast.QualifiedName, ms []ast.ClassMember) *scaffold.GeneratedFile {
+	pkg, className, path := goNamespaceAndPath(name)
+	currentPkg := goPackageName(name)
+
+	// Collect imports from extends and members
+	importSet := make(map[string]struct{})
+	goAddQN(importSet, currentPkg, extends)
+	goAddTypeImports(importSet, currentPkg, goMemberTypes(ms))
+
 	var b strings.Builder
-	s.emitStruct(&b, name, extends, ms)
-	s.emitMethods(&b, name, ms)
-	return &scaffold.GeneratedFile{Path: name + ".go", Content: b.String()}
+	b.WriteString(s.emitHeader(pkg, goSortedImports(importSet)))
+	s.emitStruct(&b, className, extends, ms)
+	s.emitMethods(&b, className, ms)
+	return &scaffold.GeneratedFile{Path: path, Content: b.String()}
 }
 
 // structFile builds a Go file for a STRUCT (struct + methods).
-func (s goScaffolder) structFile(name string, extends *ast.QualifiedName, ms []ast.ClassMember) *scaffold.GeneratedFile {
+func (s goScaffolder) structFile(name *ast.QualifiedName, extends *ast.QualifiedName, ms []ast.ClassMember) *scaffold.GeneratedFile {
+	pkg, structName, path := goNamespaceAndPath(name)
+	currentPkg := goPackageName(name)
+
+	// Collect imports from extends and members
+	importSet := make(map[string]struct{})
+	goAddQN(importSet, currentPkg, extends)
+	goAddTypeImports(importSet, currentPkg, goMemberTypes(ms))
+
 	var b strings.Builder
-	s.emitStruct(&b, name, extends, ms)
-	s.emitMethods(&b, name, ms)
-	return &scaffold.GeneratedFile{Path: name + ".go", Content: b.String()}
+	b.WriteString(s.emitHeader(pkg, goSortedImports(importSet)))
+	s.emitStruct(&b, structName, extends, ms)
+	s.emitMethods(&b, structName, ms)
+	return &scaffold.GeneratedFile{Path: path, Content: b.String()}
 }
 
 // interfaceFile builds a Go file for a PROTOCOL.
-func (s goScaffolder) interfaceFile(name string, ms []ast.ClassMember) *scaffold.GeneratedFile {
+func (s goScaffolder) interfaceFile(name *ast.QualifiedName, ms []ast.ClassMember) *scaffold.GeneratedFile {
+	pkg, ifaceName, path := goNamespaceAndPath(name)
+	currentPkg := goPackageName(name)
+
+	// Collect imports from member types
+	importSet := make(map[string]struct{})
+	goAddTypeImports(importSet, currentPkg, goMemberTypes(ms))
+
 	var b strings.Builder
-	s.emitInterface(&b, name, ms)
-	return &scaffold.GeneratedFile{Path: name + ".go", Content: b.String()}
+	b.WriteString(s.emitHeader(pkg, goSortedImports(importSet)))
+	s.emitInterface(&b, ifaceName, ms)
+	return &scaffold.GeneratedFile{Path: path, Content: b.String()}
 }
 
 // functionFile builds a Go file for a top-level FUNCTION.
-func (s goScaffolder) functionFile(name string, params []*ast.Parameter, result ast.TypeRef, ins []string) *scaffold.GeneratedFile {
+func (s goScaffolder) functionFile(name *ast.QualifiedName, params []*ast.Parameter, result ast.TypeRef, ins []string) *scaffold.GeneratedFile {
+	pkg, funcName, path := goNamespaceAndPath(name)
+	currentPkg := goPackageName(name)
+
+	// Collect imports from parameter and return types
+	importSet := make(map[string]struct{})
+	types := make([]ast.TypeRef, 0, len(params)+1)
+	for _, p := range params {
+		types = append(types, p.Type)
+	}
+	if result != nil {
+		types = append(types, result)
+	}
+	goAddTypeImports(importSet, currentPkg, types)
+
 	var b strings.Builder
-	s.emitFunc(&b, name, params, result, ins)
-	return &scaffold.GeneratedFile{Path: name + ".go", Content: b.String()}
+	b.WriteString(s.emitHeader(pkg, goSortedImports(importSet)))
+	s.emitFunc(&b, funcName, params, result, ins)
+	return &scaffold.GeneratedFile{Path: path, Content: b.String()}
 }
 
-// externFile builds a Go file for an EXTERN declaration.
-func (s goScaffolder) externFile(name string) *scaffold.GeneratedFile {
+// emitHeader renders the package declaration and imports.
+func (s goScaffolder) emitHeader(pkg string, imports []string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "// EXTERN %s (defined elsewhere)\n\n", name)
-	return &scaffold.GeneratedFile{Path: name + ".go", Content: b.String()}
+	if pkg != "" {
+		b.WriteString("package " + pkg + "\n\n")
+	} else {
+		b.WriteString("package main\n\n")
+	}
+	// Note: We collect imports but don't render them yet to avoid breaking
+	// existing behavior. Cross-package type references will need to be
+	// qualified in a future update.
+	_ = imports
+	return b.String()
 }
 
 // emitStruct writes a struct type with an optional embedded parent and its fields.
@@ -212,16 +361,4 @@ func exportCase(name string, exported bool) string {
 		r = unicode.ToLower(r)
 	}
 	return string(r) + name[size:]
-}
-
-func firstLower(s string) string {
-	r, size := utf8.DecodeRuneInString(s)
-	if r == utf8.RuneError && size <= 1 {
-		return s
-	}
-	lc := unicode.ToLower(r)
-	if r == lc {
-		return s
-	}
-	return string(lc)
 }

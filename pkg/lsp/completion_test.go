@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/sjsone/bhaus-util/pkg/analysis"
@@ -81,7 +82,7 @@ PROTOCOL TestProtocol:
 			expectLabel:  "PUBLIC",
 		},
 		{
-			name:         "indented PU should show PUBLIC with indent preserved",
+			name:         "indented PU should insert only PUBLIC",
 			line:         1,
 			character:    6, // "U" in "PUBLIC"
 			expectPrefix: "PU",
@@ -133,13 +134,12 @@ PROTOCOL TestProtocol:
 					if item.Label == tt.expectLabel {
 						found = true
 
-						// Verify indentation preservation.
-						if tt.name == "indented PU should show PUBLIC with indent preserved" && item.InsertText != nil {
+						// The client replaces only the typed word. Including the
+						// existing indentation here would duplicate it in Zed.
+						if tt.name == "indented PU should insert only PUBLIC" && item.InsertText != nil {
 							insertText := *item.InsertText
-							if insertText != "    PUBLIC" {
-								t.Errorf("expected insert text '    PUBLIC' with indentation, got %q", insertText)
-							} else {
-								t.Logf("✓ Indentation preserved correctly: %q", insertText)
+							if insertText != "PUBLIC" {
+								t.Errorf("expected insert text 'PUBLIC' without indentation, got %q", insertText)
 							}
 						}
 						break
@@ -234,6 +234,110 @@ func TestCompletionAfterOverride(t *testing.T) {
 	for _, l := range labels {
 		if l == "PUBLIC" {
 			t.Errorf("PUBLIC should NOT appear when prefix is 'PR', got: %v", labels)
+		}
+	}
+}
+
+func TestCompletionSuppressedWhileNamingMember(t *testing.T) {
+	handler := NewHandler()
+	uri := protocol.DocumentUri("file:///test/member-name.bhaus")
+
+	content := "PROTOCOL NetzNode:\n    PUBLIC "
+	handler.Documents[string(uri)] = content
+	file, err := handler.Cache.Parse(string(uri), content)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	handler.Files[string(uri)] = file
+	handler.Table = analysis.BuildSymbolTable(handler.Files)
+
+	result, err := handler.TextDocumentCompletion(nil, &protocol.CompletionParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: uri},
+			Position:     protocol.Position{Line: 1, Character: 11},
+		},
+		Context: &protocol.CompletionContext{TriggerKind: protocol.CompletionTriggerKindInvoked},
+	})
+	if err != nil {
+		t.Fatalf("completion: %v", err)
+	}
+
+	items, ok := result.([]protocol.CompletionItem)
+	if !ok {
+		t.Fatalf("unexpected completion result type %T", result)
+	}
+	if len(items) != 0 {
+		t.Fatalf("expected no completions after PUBLIC, got %v", getLabels(items))
+	}
+}
+
+func TestArrayCompletionPlacesCursorInsideBrackets(t *testing.T) {
+	item := builtInTypeCompletion("Array", true)
+	if item.InsertText == nil || *item.InsertText != "Array[$0]" {
+		t.Fatalf("Array insert text = %v, want Array[$0]", item.InsertText)
+	}
+	if item.InsertTextFormat == nil || *item.InsertTextFormat != protocol.InsertTextFormatSnippet {
+		t.Fatalf("Array insert text format = %v, want snippet", item.InsertTextFormat)
+	}
+
+	plain := builtInTypeCompletion("Array", false)
+	if plain.InsertText == nil || *plain.InsertText != "Array" {
+		t.Fatalf("plain Array insert text = %v, want Array", plain.InsertText)
+	}
+	if plain.InsertTextFormat != nil {
+		t.Fatalf("plain Array insert text format = %v, want nil", plain.InsertTextFormat)
+	}
+}
+
+func TestTopLevelCompletionAfterStructuralDeclaration(t *testing.T) {
+	handler := NewHandler()
+	uri := protocol.DocumentUri("file:///test/top-level-after-struct.bhaus")
+
+	content := `VERSION 0.1
+
+PROTOCOL Graph/Source:
+
+STRUCT Graph/NetzNode:
+    PUBLIC title: String
+    PUBLIC metaTags: Array[String]
+    PUBLIC source: Graph/Source
+
+    PUBLIC content: String
+
+
+S`
+	handler.Documents[string(uri)] = content
+	file, err := handler.Cache.Parse(string(uri), content)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	handler.Files[string(uri)] = file
+	handler.Table = analysis.BuildSymbolTable(handler.Files)
+
+	result, err := handler.TextDocumentCompletion(nil, &protocol.CompletionParams{
+		TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+			TextDocument: protocol.TextDocumentIdentifier{URI: uri},
+			Position:     protocol.Position{Line: 12, Character: 1},
+		},
+		Context: &protocol.CompletionContext{TriggerKind: protocol.CompletionTriggerKindInvoked},
+	})
+	if err != nil {
+		t.Fatalf("completion: %v", err)
+	}
+
+	items, ok := result.([]protocol.CompletionItem)
+	if !ok {
+		t.Fatalf("unexpected completion result type %T", result)
+	}
+	labels := getLabels(items)
+	for _, want := range []string{"STRUCT", "SYSTEM"} {
+		if !slices.Contains(labels, want) {
+			t.Errorf("expected %s at document scope, got %v", want, labels)
+		}
+	}
+	for _, unwanted := range []string{"String", "PUBLIC", "COMPONENT", "CONTAINER"} {
+		if slices.Contains(labels, unwanted) {
+			t.Errorf("did not expect %s at document scope, got %v", unwanted, labels)
 		}
 	}
 }

@@ -54,16 +54,6 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 		return []protocol.CompletionItem{}, nil
 	}
 
-	// Get leading whitespace (indentation) of current line
-	var leadingWS strings.Builder
-	for _, c := range currentLine {
-		if c == ' ' || c == '\t' {
-			leadingWS.WriteString(string(c))
-		} else {
-			break
-		}
-	}
-
 	// Get the word prefix being typed (up to cursor position)
 	word := util.GetWordPrefixAtPosition(content, int(position.Line), int(position.Character))
 	wordLower := strings.ToLower(word)
@@ -72,6 +62,19 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 	// This gives us context: are we after OVERRIDE? After PUBLIC? Or at the start?
 	wordStartCol := int(position.Character) - len(word)
 	prevWord := lastWordBefore(currentLine, wordStartCol)
+	beforeWord := ""
+	if wordStartCol >= 0 && wordStartCol <= len(currentLine) {
+		beforeWord = strings.TrimSpace(currentLine[:wordStartCol])
+	}
+
+	// A visibility modifier is followed by a new member name, which the user
+	// defines rather than selects from existing keywords, types, or symbols.
+	// Handle this from the raw line instead of the AST: while the member is
+	// incomplete, error recovery may not attach the line to its container yet.
+	if expectsMemberName(beforeWord) {
+		logger.Debugf("completion: member name position, suppressing")
+		return []protocol.CompletionItem{}, nil
+	}
 
 	// Detect whether we are inside a container body (CLASS/STRUCT/PROTOCOL)
 	// using the AST ancestor chain from PathTo.
@@ -87,6 +90,30 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 			// the nearest container declaration ending above the cursor.
 			insideContainer, containerType = detectContainerInFile(file, cursorLine)
 		}
+	}
+
+	// A non-empty token beginning at column zero is necessarily document-level.
+	// Incomplete tokens are commonly absent from the AST, so the fallback above
+	// would otherwise treat them as members of the preceding structural type.
+	if strings.TrimSpace(currentLine) != "" && len(currentLine) == len(strings.TrimLeft(currentLine, " \t")) {
+		insideContainer, containerType = false, ""
+	}
+
+	// At the first token of a line, only declaration-prefix keywords are valid.
+	// Return here so the unconditional type/symbol phase below cannot mix type
+	// names into declaration or member-prefix suggestions.
+	if beforeWord == "" {
+		var items []protocol.CompletionItem
+		if insideContainer {
+			addKeywordCompletions(&items, word, wordLower, visibilityKeywords)
+			if containerType == "class" {
+				addKeywordCompletions(&items, word, wordLower, []string{keyword.Override})
+			}
+		} else {
+			addKeywordCompletions(&items, word, wordLower, topLevelKeywords)
+		}
+		logger.Debugf("completion: line prefix word=%q -> %d item(s)", word, len(items))
+		return items, nil
 	}
 
 	// Detect class-header contexts (IMPLEMENTS/EXTENDS) for symbol filtering.
@@ -107,7 +134,7 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 			// The user is typing a type or symbol name (added below).
 		default:
 			// Start of a member line (or typing the first token).
-			addKeywordCompletions(&items, word, wordLower, leadingWS.String(), visibilityKeywords)
+			addKeywordCompletions(&items, word, wordLower, visibilityKeywords)
 			// OVERRIDE is only valid in CLASS members, not STRUCT/PROTOCOL.
 			if containerType == "class" {
 				addKeywordCompletions(&items, word, wordLower, []string{keyword.Override})
@@ -118,18 +145,14 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 		// IMPLEMENTS/EXTENDS on a class header line: suppress keywords.
 		// The user is typing a type name (protocol or class).
 		if !implementsContext && !extendsContext {
-			addKeywordCompletions(&items, word, wordLower, leadingWS.String(), topLevelKeywords)
+			addKeywordCompletions(&items, word, wordLower, topLevelKeywords)
 		}
 	}
 
 	// Add built-in type completions. These are inline, so they need no indentation.
 	for t := range BuiltInTypes {
 		if word == "" || strings.HasPrefix(strings.ToLower(t), wordLower) {
-			items = append(items, protocol.CompletionItem{
-				Label:      t,
-				Kind:       func() *protocol.CompletionItemKind { k := protocol.CompletionItemKindTypeParameter; return &k }(),
-				InsertText: &t,
-			})
+			items = append(items, builtInTypeCompletion(t, h.snippetSupport))
 		}
 	}
 
@@ -189,6 +212,21 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 
 	logger.Debugf("completion: word=%q -> %d item(s)", word, len(items))
 	return items, nil
+}
+
+func builtInTypeCompletion(name string, snippetSupport bool) protocol.CompletionItem {
+	insertText := name
+	item := protocol.CompletionItem{
+		Label:      name,
+		Kind:       func() *protocol.CompletionItemKind { k := protocol.CompletionItemKindTypeParameter; return &k }(),
+		InsertText: &insertText,
+	}
+	if name == "Array" && snippetSupport {
+		insertText = "Array[$0]"
+		format := protocol.InsertTextFormatSnippet
+		item.InsertTextFormat = &format
+	}
+	return item
 }
 
 // detectContainerFromPath checks whether the cursor is inside a
@@ -251,12 +289,33 @@ func lastWordBefore(line string, col int) string {
 	return strings.ToUpper(words[len(words)-1])
 }
 
-// addKeywordCompletions appends matching keyword completions to items.
-// Each keyword is wrapped with leadingWS so indentation is preserved.
-func addKeywordCompletions(items *[]protocol.CompletionItem, word, wordLower, leadingWS string, keywords []string) {
+// expectsMemberName reports whether the text before the current word is a
+// complete member prefix. Valid prefixes are a visibility modifier, optionally
+// preceded by OVERRIDE. The token following that prefix is a declaration name.
+func expectsMemberName(beforeWord string) bool {
+	fields := strings.Fields(beforeWord)
+	if len(fields) == 1 {
+		return isVisibilityKeyword(fields[0])
+	}
+	return len(fields) == 2 && strings.EqualFold(fields[0], keyword.Override) && isVisibilityKeyword(fields[1])
+}
+
+func isVisibilityKeyword(word string) bool {
+	for _, keyword := range visibilityKeywords {
+		if strings.EqualFold(word, keyword) {
+			return true
+		}
+	}
+	return false
+}
+
+// addKeywordCompletions appends matching keyword completions to items. Insert
+// only the keyword: LSP clients replace the typed word while preserving text
+// before it, including indentation.
+func addKeywordCompletions(items *[]protocol.CompletionItem, word, wordLower string, keywords []string) {
 	for _, kw := range keywords {
 		if word == "" || strings.HasPrefix(strings.ToLower(kw), wordLower) {
-			insertText := leadingWS + kw
+			insertText := kw
 			*items = append(*items, protocol.CompletionItem{
 				Label:      kw,
 				Kind:       func() *protocol.CompletionItemKind { k := protocol.CompletionItemKindKeyword; return &k }(),

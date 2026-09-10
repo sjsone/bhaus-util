@@ -17,6 +17,10 @@ func (h *Handler) Initialize(context *glsp.Context, params *protocol.InitializeP
 		h.definitionLinkSupport = *td.Definition.LinkSupport
 		logger.Debugf("initialize: client definition linkSupport=%t", h.definitionLinkSupport)
 	}
+	if td := params.Capabilities.TextDocument; td != nil && td.Completion != nil && td.Completion.CompletionItem != nil && td.Completion.CompletionItem.SnippetSupport != nil {
+		h.snippetSupport = *td.Completion.CompletionItem.SnippetSupport
+		logger.Debugf("initialize: client completion snippetSupport=%t", h.snippetSupport)
+	}
 
 	// Store the workspace root URI
 	if params.RootURI != nil {
@@ -39,9 +43,6 @@ func (h *Handler) Initialize(context *glsp.Context, params *protocol.InitializeP
 		HoverProvider:           true,
 		CompletionProvider: &protocol.CompletionOptions{
 			TriggerCharacters: triggerChars,
-		},
-		DocumentOnTypeFormattingProvider: &protocol.DocumentOnTypeFormattingOptions{
-			FirstTriggerCharacter: "\n",
 		},
 	}
 
