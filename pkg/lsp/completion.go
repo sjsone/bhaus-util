@@ -6,13 +6,19 @@ import (
 
 	"github.com/sjsone/bhaus-util/pkg/analysis"
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 	"github.com/sjsone/bhaus-util/pkg/util"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
 )
 
+// topLevelKeywords are declarations that may begin at document scope.
+var topLevelKeywords = []string{
+	keyword.Version, keyword.Include, keyword.Extern, keyword.Function, keyword.Func,
+	keyword.Struct, keyword.Protocol, keyword.Class, keyword.System, keyword.Connection,
+}
+
 // visibilityKeywords are the visibility modifiers valid in member declarations.
-// topLevelKeywords (declared in formatting.go) are used for top-level completion.
 var visibilityKeywords = []string{
 	keyword.Public, keyword.Private, keyword.Protected,
 }
@@ -85,18 +91,18 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 
 	// Detect class-header contexts (IMPLEMENTS/EXTENDS) for symbol filtering.
 	upperLine := strings.ToUpper(strings.TrimSpace(currentLine))
-	implementsContext := strings.Contains(upperLine, "IMPLEMENTS")
-	extendsContext := strings.Contains(upperLine, "EXTENDS")
+	implementsContext := strings.Contains(upperLine, keyword.Implements)
+	extendsContext := strings.Contains(upperLine, keyword.Extends)
 
 	var items []protocol.CompletionItem
 
 	if insideContainer {
 		// ── Inside a container body (member level) ──
 		switch prevWord {
-		case "OVERRIDE":
+		case keyword.Override:
 			// After OVERRIDE: only visibility keywords are legal.
-			addKeywordCompletions(&items, word, wordLower, leadingWS.String(), visibilityKeywords)
-		case "PUBLIC", "PRIVATE", "PROTECTED":
+			addKeywordCompletions(&items, word, wordLower, visibilityKeywords)
+		case keyword.Public, keyword.Private, keyword.Protected:
 			// After a completed visibility keyword, no more keywords apply.
 			// The user is typing a type or symbol name (added below).
 		default:
@@ -104,7 +110,7 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 			addKeywordCompletions(&items, word, wordLower, leadingWS.String(), visibilityKeywords)
 			// OVERRIDE is only valid in CLASS members, not STRUCT/PROTOCOL.
 			if containerType == "class" {
-				addKeywordCompletions(&items, word, wordLower, leadingWS.String(), []string{"OVERRIDE"})
+				addKeywordCompletions(&items, word, wordLower, []string{keyword.Override})
 			}
 		}
 	} else {

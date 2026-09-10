@@ -9,6 +9,7 @@ import (
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
 	"github.com/sjsone/bhaus-util/pkg/scaffold"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 // goFileName is the path of the single file the Go scaffolder emits.
@@ -121,7 +122,7 @@ func (s goScaffolder) externFile(name string) *scaffold.GeneratedFile {
 func (goScaffolder) emitStruct(w io.Writer, name string, extends *ast.QualifiedName, ms []ast.ClassMember) {
 	fmt.Fprintf(w, "type %s struct {\n", name)
 	if extends != nil {
-		fmt.Fprintf(w, "\t%s // EXTENDS\n", extends.Simple())
+		fmt.Fprintf(w, "\t%s // %s\n", extends.Simple(), keyword.Extends)
 	}
 	for _, m := range ms {
 		if p, ok := m.(*ast.PropertyMember); ok {

@@ -10,6 +10,8 @@ package include
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 // Match returns the absolute filesystem paths of the files that the document at

@@ -8,6 +8,7 @@ import (
 
 	"github.com/sjsone/bhaus-util/pkg/analysis"
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 // ruleSyntax surfaces tree-sitter parse errors (ERROR / MISSING nodes) that the
