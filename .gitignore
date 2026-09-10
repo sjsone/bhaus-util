@@ -13,3 +13,6 @@ CLAUDE.md
 
 go.work
 go.work.sum
+
+package.json
+package-lock.json
