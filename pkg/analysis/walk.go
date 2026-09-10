@@ -1,6 +1,9 @@
 package analysis
 
-import "github.com/sjsone/bhaus-util/pkg/ast"
+import (
+	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
+)
 
 // refSite is an unresolved reference encountered during the walk.
 type refSite struct {
@@ -121,8 +124,8 @@ func walkDecl(d ast.Decl, uri, c4Parent string, onSymbol func(Symbol), onRef fun
 		onSymbol(Symbol{
 			Kind:     KindVersion,
 			URI:      uri,
-			Name:     "VERSION",
-			FullName: "VERSION",
+			Name:     keyword.Version,
+			FullName: keyword.Version,
 			Span:     ast.SpanOf(d),
 			Decl:     d,
 		})

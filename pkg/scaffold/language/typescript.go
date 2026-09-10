@@ -7,6 +7,7 @@ import (
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
 	"github.com/sjsone/bhaus-util/pkg/scaffold"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 func init() { scaffold.Register(tsScaffolder{}) }
@@ -91,7 +92,7 @@ func (s tsScaffolder) functionFile(name string, params []*ast.Parameter, result 
 // externFile builds a TypeScript file for an EXTERN declaration.
 func (s tsScaffolder) externFile(name string) *scaffold.GeneratedFile {
 	var b strings.Builder
-	fmt.Fprintf(&b, "// EXTERN %s (defined elsewhere)\n\n", name)
+	fmt.Fprintf(&b, "// %s %s (defined elsewhere)\n\n", keyword.Extern, name)
 	return &scaffold.GeneratedFile{Path: name + ".ts", Content: b.String()}
 }
 

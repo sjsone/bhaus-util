@@ -266,13 +266,13 @@ func ruleStructure(c *ctx) []Diagnostic {
 		}
 		return []Diagnostic{{
 			URI: c.uri, Span: span, Severity: Warning, Rule: "structure",
-			Message: "missing VERSION declaration",
+			Message: "missing " + keyword.Version + " declaration",
 		}}
 	}
 	if versionIdx != 0 {
 		return []Diagnostic{{
 			URI: c.uri, Span: ast.SpanOf(c.file.Decls[versionIdx]), Severity: Warning, Rule: "structure",
-			Message: "VERSION should be the first declaration",
+			Message: keyword.Version + " should be the first declaration",
 		}}
 	}
 	return nil

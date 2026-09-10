@@ -1,5 +1,7 @@
 package ast
 
+import "github.com/sjsone/bhaus-util/pkg/syntax/keyword"
+
 // Visibility of a member declaration.
 type Visibility uint8
 
@@ -12,11 +14,11 @@ const (
 func (v Visibility) String() string {
 	switch v {
 	case VisibilityPublic:
-		return "PUBLIC"
+		return keyword.Public
 	case VisibilityPrivate:
-		return "PRIVATE"
+		return keyword.Private
 	case VisibilityProtected:
-		return "PROTECTED"
+		return keyword.Protected
 	}
 	return "UNKNOWN"
 }

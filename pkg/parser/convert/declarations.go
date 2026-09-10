@@ -6,6 +6,7 @@ import (
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 // ── File-level declarations ──────────────────────────────────────────────────
@@ -74,7 +75,7 @@ func (c *Converter) classDecl(n *tree_sitter.Node) *ast.ClassDecl {
 		Implements: []*ast.QualifiedName{},
 		Members:    []ast.ClassMember{},
 	}
-	pending := "" // "EXTENDS" or "IMPLEMENTS" seen since the last name
+	pending := "" // EXTENDS or IMPLEMENTS seen since the last name
 	for i := uint(0); i < n.ChildCount(); i++ {
 		child := n.Child(i)
 		switch child.Kind() {
@@ -85,11 +86,11 @@ func (c *Converter) classDecl(n *tree_sitter.Node) *ast.ClassDecl {
 				continue
 			}
 			switch pending {
-			case "EXTENDS":
+			case keyword.Extends:
 				if d.Extends == nil {
 					d.Extends = qn
 				}
-			case "IMPLEMENTS":
+			case keyword.Implements:
 				d.Implements = append(d.Implements, qn)
 			}
 		case "implements_list":
@@ -98,10 +99,10 @@ func (c *Converter) classDecl(n *tree_sitter.Node) *ast.ClassDecl {
 					d.Implements = append(d.Implements, c.qualifiedName(cn))
 				}
 			}
-		case "EXTENDS":
-			pending = "EXTENDS"
-		case "IMPLEMENTS":
-			pending = "IMPLEMENTS"
+		case keyword.Extends:
+			pending = keyword.Extends
+		case keyword.Implements:
+			pending = keyword.Implements
 		case "class_member":
 			if m := c.classMember(child); m != nil {
 				d.Members = append(d.Members, m)

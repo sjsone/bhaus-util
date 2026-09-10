@@ -6,6 +6,7 @@ import (
 
 	"github.com/sjsone/bhaus-util/pkg/analysis"
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 	"github.com/sjsone/bhaus-util/pkg/util"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
@@ -81,13 +82,13 @@ func hoverMarkdown(sym analysis.Symbol) string {
 	switch sym.Kind {
 	case analysis.KindClass:
 		var s strings.Builder
-		s.WriteString("```bhaus\nCLASS " + sym.FullName)
+		s.WriteString("```bhaus\n" + keyword.Class + " " + sym.FullName)
 		if cd, ok := sym.Decl.(*ast.ClassDecl); ok {
 			if cd.Extends != nil {
-				s.WriteString(" EXTENDS " + cd.Extends.String())
+				s.WriteString(" " + keyword.Extends + " " + cd.Extends.String())
 			}
 			for _, imp := range cd.Implements {
-				s.WriteString(" IMPLEMENTS " + imp.String())
+				s.WriteString(" " + keyword.Implements + " " + imp.String())
 			}
 		}
 		if ml := memberLines(sym); ml != "" {
@@ -95,13 +96,13 @@ func hoverMarkdown(sym analysis.Symbol) string {
 		}
 		return s.String() + "\n```"
 	case analysis.KindStruct:
-		s := "```bhaus\nSTRUCT " + sym.FullName
+		s := "```bhaus\n" + keyword.Struct + " " + sym.FullName
 		if ml := memberLines(sym); ml != "" {
 			s += ":" + ml
 		}
 		return s + "\n```"
 	case analysis.KindProtocol:
-		s := "```bhaus\nPROTOCOL " + sym.FullName
+		s := "```bhaus\n" + keyword.Protocol + " " + sym.FullName
 		if ml := memberLines(sym); ml != "" {
 			s += ":" + ml
 		}
@@ -111,7 +112,7 @@ func hoverMarkdown(sym analysis.Symbol) string {
 		s.WriteString("```bhaus\n")
 		if mm, ok := sym.Decl.(*ast.MethodMember); ok {
 			if mm.Override {
-				s.WriteString("OVERRIDE ")
+				s.WriteString(keyword.Override + " ")
 			}
 			s.WriteString(visibilityString(mm.Vis) + " " + mm.Name.Name + "(")
 			for i, p := range mm.Params {
@@ -141,7 +142,7 @@ func hoverMarkdown(sym analysis.Symbol) string {
 		return s + "\n```"
 	case analysis.KindFunction:
 		var s strings.Builder
-		s.WriteString("```bhaus\nFUNCTION " + sym.FullName)
+		s.WriteString("```bhaus\n" + keyword.Function + " " + sym.FullName)
 		if fd, ok := sym.Decl.(*ast.FunctionDecl); ok {
 			s.WriteString("(")
 			for i, p := range fd.Params {
@@ -164,32 +165,32 @@ func hoverMarkdown(sym analysis.Symbol) string {
 		}
 		return s.String() + "\n```"
 	case analysis.KindSystem:
-		s := "```bhaus\nSYSTEM " + sym.FullName
+		s := "```bhaus\n" + keyword.System + " " + sym.FullName
 		if sd, ok := sym.Decl.(*ast.SystemDecl); ok && sd.Description != "" {
 			s += " \"" + sd.Description + "\""
 		}
 		return s + "\n```"
 	case analysis.KindContainer:
-		s := "```bhaus\nCONTAINER " + sym.FullName
+		s := "```bhaus\n" + keyword.Container + " " + sym.FullName
 		if cd, ok := sym.Decl.(*ast.ContainerDecl); ok && cd.Description != "" {
 			s += " \"" + cd.Description + "\""
 		}
 		return s + "\n```"
 	case analysis.KindComponent:
-		s := "```bhaus\nCOMPONENT " + sym.FullName
+		s := "```bhaus\n" + keyword.Component + " " + sym.FullName
 		if cd, ok := sym.Decl.(*ast.ComponentDecl); ok && cd.Description != "" {
 			s += " \"" + cd.Description + "\""
 		}
 		return s + "\n```"
 	case analysis.KindConnection:
-		return "```bhaus\nCONNECTION " + sym.Name + "\n```"
+		return "```bhaus\n" + keyword.Connection + " " + sym.Name + "\n```"
 	case analysis.KindExtern:
-		return "```bhaus\nEXTERN " + sym.FullName + "\n```"
+		return "```bhaus\n" + keyword.Extern + " " + sym.FullName + "\n```"
 	case analysis.KindVersion:
 		if vd, ok := sym.Decl.(*ast.VersionDecl); ok {
-			return "```bhaus\nVERSION " + vd.Version + "\n```"
+			return "```bhaus\n" + keyword.Version + " " + vd.Version + "\n```"
 		}
-		return "```bhaus\nVERSION\n```"
+		return "```bhaus\n" + keyword.Version + "\n```"
 	}
 	return "```bhaus\n" + strings.ToUpper(sym.Kind.String()) + " " + sym.Name + "\n```"
 }
@@ -229,7 +230,7 @@ func memberLine(m ast.Node) string {
 	case *ast.MethodMember:
 		var line strings.Builder
 		if m.Override {
-			line.WriteString("OVERRIDE ")
+			line.WriteString(keyword.Override + " ")
 		}
 		line.WriteString(visibilityString(m.Vis) + " " + m.Name.Name + "(")
 		for i, p := range m.Params {
@@ -275,11 +276,11 @@ func typeToString(tr ast.TypeRef) string {
 func visibilityString(v ast.Visibility) string {
 	switch v {
 	case ast.VisibilityPublic:
-		return "PUBLIC"
+		return keyword.Public
 	case ast.VisibilityPrivate:
-		return "PRIVATE"
+		return keyword.Private
 	case ast.VisibilityProtected:
-		return "PROTECTED"
+		return keyword.Protected
 	}
 	return ""
 }

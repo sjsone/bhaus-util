@@ -6,6 +6,7 @@ import (
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 // syntaxError converts an ERROR or MISSING node into an ast.SyntaxError with a
@@ -50,7 +51,10 @@ func (c *Converter) connectionShorthandHint(n *tree_sitter.Node) (*tree_sitter.N
 	if pe.Row > as.Row || (pe.Row == as.Row && pe.Column > as.Column) {
 		return nil, ""
 	}
-	return decl, "shorthand CONNECTION (=>) needs an enclosing SYSTEM, CONTAINER or COMPONENT to supply the implicit source — use CONNECTION source -> target at the top level or move the line inside the element it connects from"
+	return decl, fmt.Sprintf(
+		"shorthand %s (=>) needs an enclosing %s, %s or %s to supply the implicit source — use %s source -> target at the top level or move the line inside the element it connects from",
+		keyword.Connection, keyword.System, keyword.Container, keyword.Component, keyword.Connection,
+	)
 }
 
 // missingError handles a MISSING node. This is a token that tree-sitter
@@ -137,7 +141,7 @@ func describeExpected(kind string) string {
 	case "type", "simple_type", "contextual_name":
 		return "a type"
 	case "visibility":
-		return "a visibility keyword (PUBLIC, PRIVATE or PROTECTED)"
+		return fmt.Sprintf("a visibility keyword (%s, %s or %s)", keyword.Public, keyword.Private, keyword.Protected)
 	default:
 		return fmt.Sprintf("%q", kind)
 	}
@@ -156,17 +160,17 @@ func describeContext(parent *tree_sitter.Node) string {
 	case "protocol_member", "struct_member", "class_member":
 		return " in a member declaration"
 	case "class_declaration":
-		return " in a CLASS declaration"
+		return " in a " + keyword.Class + " declaration"
 	case "struct_declaration":
-		return " in a STRUCT declaration"
+		return " in a " + keyword.Struct + " declaration"
 	case "protocol_declaration":
-		return " in a PROTOCOL declaration"
+		return " in a " + keyword.Protocol + " declaration"
 	case "function_declaration":
-		return " in a FUNCTION declaration"
+		return " in a " + keyword.Function + " declaration"
 	case "system_declaration", "container_declaration", "component_declaration":
 		return " in a C4 declaration"
 	case "connection_declaration", "connection_shorthand":
-		return " in a CONNECTION"
+		return " in a " + keyword.Connection
 	case "parameter":
 		return " in a parameter"
 	case "type", "array_type", "union_type", "optional_type":

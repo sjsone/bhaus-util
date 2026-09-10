@@ -55,7 +55,7 @@ func Patterns(content string) []string {
 		if !strings.HasPrefix(trimmed, "INCLUDE ") {
 			continue
 		}
-		pattern := strings.TrimSpace(strings.TrimPrefix(trimmed, "INCLUDE "))
+		pattern := strings.TrimSpace(strings.TrimPrefix(trimmed, prefix))
 		if pattern == "" {
 			continue
 		}

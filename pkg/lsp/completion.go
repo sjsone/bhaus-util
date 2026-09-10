@@ -14,7 +14,7 @@ import (
 // visibilityKeywords are the visibility modifiers valid in member declarations.
 // topLevelKeywords (declared in formatting.go) are used for top-level completion.
 var visibilityKeywords = []string{
-	"PUBLIC", "PRIVATE", "PROTECTED",
+	keyword.Public, keyword.Private, keyword.Protected,
 }
 
 // TextDocumentCompletion handles the textDocument/completion request.

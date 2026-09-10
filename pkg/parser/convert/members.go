@@ -4,6 +4,7 @@ import (
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 // classMember converts a class_member node into a ClassMember.
@@ -42,19 +43,19 @@ func (c *Converter) protocolMember(n *tree_sitter.Node) ast.ProtocolMember {
 // keywordIdentifiers lists words that tree-sitter may emit as identifier
 // tokens during error recovery. These words are keywords, not member names.
 var keywordIdentifiers = map[string]bool{
-	"FUNCTION":   true,
-	"FUNC":       true,
-	"OVERRIDE":   true,
-	"CLASS":      true,
-	"STRUCT":     true,
-	"PROTOCOL":   true,
-	"SYSTEM":     true,
-	"CONTAINER":  true,
-	"COMPONENT":  true,
-	"CONNECTION": true,
-	"PUBLIC":     true,
-	"PRIVATE":    true,
-	"PROTECTED":  true,
+	keyword.Function:   true,
+	keyword.Func:       true,
+	keyword.Override:   true,
+	keyword.Class:      true,
+	keyword.Struct:     true,
+	keyword.Protocol:   true,
+	keyword.System:     true,
+	keyword.Container:  true,
+	keyword.Component:  true,
+	keyword.Connection: true,
+	keyword.Public:     true,
+	keyword.Private:    true,
+	keyword.Protected:  true,
 }
 
 // buildMember converts a member node into a *ast.PropertyMember or a
@@ -85,9 +86,9 @@ func (c *Converter) buildMember(n *tree_sitter.Node, allowOverride bool) any {
 
 	vis := ast.VisibilityPublic
 	switch c.text(visNode) {
-	case "PRIVATE":
+	case keyword.Private:
 		vis = ast.VisibilityPrivate
-	case "PROTECTED":
+	case keyword.Protected:
 		vis = ast.VisibilityProtected
 	}
 
@@ -100,7 +101,7 @@ func (c *Converter) buildMember(n *tree_sitter.Node, allowOverride bool) any {
 		}
 		if allowOverride {
 			for i := uint(0); i < n.ChildCount(); i++ {
-				if n.Child(i).Kind() == "OVERRIDE" {
+				if n.Child(i).Kind() == keyword.Override {
 					m.Override = true
 					break
 				}

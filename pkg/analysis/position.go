@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
 // ReferenceAt returns the resolved reference at a cursor position, if any.
@@ -112,7 +113,7 @@ func declAtPath(path []ast.Node, i int, uri string, table *SymbolTable) (Symbol,
 	switch n := n.(type) {
 	case *ast.VersionDecl:
 		// VERSION declarations are matched directly by their node
-		syms := table.LookupSimple("VERSION")
+		syms := table.LookupSimple(keyword.Version)
 		for _, s := range syms {
 			if s.URI == uri && ast.Contains(s.Span, n.Pos()) {
 				return s, true
