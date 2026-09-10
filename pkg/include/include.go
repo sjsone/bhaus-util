@@ -54,7 +54,8 @@ func Patterns(content string) []string {
 	var patterns []string
 	for line := range strings.SplitSeq(content, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if !strings.HasPrefix(trimmed, "INCLUDE ") {
+		prefix := keyword.Include + " "
+		if !strings.HasPrefix(trimmed, prefix) {
 			continue
 		}
 		pattern := strings.TrimSpace(strings.TrimPrefix(trimmed, prefix))
