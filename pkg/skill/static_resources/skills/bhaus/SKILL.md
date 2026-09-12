@@ -87,7 +87,23 @@ bhaus-util scaffold --help    # shows the languages and the flags
 ```
 
 Use the language that the user names. If the user names no language, ask. Do
-not guess. Lint the model first. A broken model makes broken stubs.
+not guess.
+
+## Treat design as an iterative process
+
+Lint the model early and repeatedly while designing it. Warnings and errors
+are normal feedback during this phase: keep refining the `.bhaus` files and
+rerun the linter as the design takes shape.
+
+Before scaffolding new code or updating existing code from the model, resolve
+all lint warnings and errors. This is a strong pre-scaffolding check, not a
+requirement that every intermediate design edit be clean. In particular, an
+intent-count diagnostic may indicate that a function or method is too large;
+move its behaviour into one or more additional functions or methods in the
+design before generating code. If a diagnostic cannot be resolved without a
+design decision, show it to the user and ask for that decision instead of
+scaffolding or changing code. Proceed with an unresolved warning only when the
+user explicitly chooses to do so after seeing it.
 
 ```bash
 bhaus-util lint <file.bhaus>
@@ -101,7 +117,7 @@ You can use a glob such as `domain/*.bhaus`.
 
 Use this workflow when no target-language code exists.
 
-1. Lint the model.
+1. Lint the model and resolve every warning and error.
 2. Scaffold to disk with `--out-dir`. The tool writes one stub file for each
    declaration. The file tree matches the model namespaces.
    ```bash
@@ -127,7 +143,7 @@ These stubs overwrite the bodies that you wrote. Never do this.
 Instead, scaffold to stdout. Leave out `--out-dir`. Then apply the changes by
 hand:
 
-1. Lint the changed model.
+1. Lint the changed model and resolve every warning and error.
 2. Scaffold to stdout. This shows the fresh skeleton and writes no file.
    ```bash
    bhaus-util scaffold <language> <file.bhaus>...

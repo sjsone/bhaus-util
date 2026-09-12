@@ -39,7 +39,7 @@ type Diagnostic struct {
 	URI      string
 	Span     ast.Span
 	Severity Severity
-	Rule     string // stable id: "syntax", "unresolved-ref", "duplicate-decl", "naming", "structure", "unknown-type"
+	Rule     string // stable id: "syntax", "unresolved-ref", "duplicate-decl", "naming", "structure", "unknown-type", "intent-count"
 	Message  string
 }
 
@@ -62,6 +62,7 @@ var rules = []func(*ctx) []Diagnostic{
 	ruleNaming,
 	ruleStructure,
 	ruleUnknownType,
+	ruleIntentCount,
 }
 
 // Check runs every rule over files. It returns the diagnostics anchored in

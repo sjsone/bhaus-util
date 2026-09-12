@@ -75,9 +75,8 @@ func (h *Handler) TextDocumentHover(context *glsp.Context, params *protocol.Hove
 	}, nil
 }
 
-// hoverMarkdown renders one symbol as a fenced bhaus code block containing
-// the symbol's declaration. Every hover reads like the source it came from.
-// Types append their members indented under the header line.
+// hoverMarkdown renders one symbol as Markdown. Language declarations use a
+// fenced bhaus block, while C4 symbols use a compact heading and description.
 func hoverMarkdown(sym analysis.Symbol) string {
 	switch sym.Kind {
 	case analysis.KindClass:
@@ -165,25 +164,25 @@ func hoverMarkdown(sym analysis.Symbol) string {
 		}
 		return s.String() + "\n```"
 	case analysis.KindSystem:
-		s := "```bhaus\n" + keyword.System + " " + sym.FullName
-		if sd, ok := sym.Decl.(*ast.SystemDecl); ok && sd.Description != "" {
-			s += " \"" + sd.Description + "\""
+		description := ""
+		if sd, ok := sym.Decl.(*ast.SystemDecl); ok {
+			description = sd.Description
 		}
-		return s + "\n```"
+		return c4HoverMarkdown(keyword.System, sym.FullName, description)
 	case analysis.KindContainer:
-		s := "```bhaus\n" + keyword.Container + " " + sym.FullName
-		if cd, ok := sym.Decl.(*ast.ContainerDecl); ok && cd.Description != "" {
-			s += " \"" + cd.Description + "\""
+		description := ""
+		if cd, ok := sym.Decl.(*ast.ContainerDecl); ok {
+			description = cd.Description
 		}
-		return s + "\n```"
+		return c4HoverMarkdown(keyword.Container, sym.FullName, description)
 	case analysis.KindComponent:
-		s := "```bhaus\n" + keyword.Component + " " + sym.FullName
-		if cd, ok := sym.Decl.(*ast.ComponentDecl); ok && cd.Description != "" {
-			s += " \"" + cd.Description + "\""
+		description := ""
+		if cd, ok := sym.Decl.(*ast.ComponentDecl); ok {
+			description = cd.Description
 		}
-		return s + "\n```"
+		return c4HoverMarkdown(keyword.Component, sym.FullName, description)
 	case analysis.KindConnection:
-		return "```bhaus\n" + keyword.Connection + " " + sym.Name + "\n```"
+		return c4HoverMarkdown(keyword.Connection, sym.FullName, "")
 	case analysis.KindExtern:
 		return "```bhaus\n" + keyword.Extern + " " + sym.FullName + "\n```"
 	case analysis.KindVersion:
@@ -193,6 +192,15 @@ func hoverMarkdown(sym analysis.Symbol) string {
 		return "```bhaus\n" + keyword.Version + "\n```"
 	}
 	return "```bhaus\n" + strings.ToUpper(sym.Kind.String()) + " " + sym.Name + "\n```"
+}
+
+func c4HoverMarkdown(kind, fullName, description string) string {
+	label := strings.ToUpper(kind[:1]) + strings.ToLower(kind[1:])
+	s := "**" + label + "** " + fullName
+	if description != "" {
+		s += "\n\n---\n\n" + description
+	}
+	return s
 }
 
 // memberLines renders the declared members of a protocol, class or struct

@@ -11,6 +11,14 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
+// Prototype functional-intent count thresholds. The warning is replaced by an
+// error at the upper threshold so each function or method receives at most one
+// count diagnostic.
+const (
+	manyIntentsThreshold    = 5
+	tooManyIntentsThreshold = 10
+)
+
 // ruleSyntax surfaces tree-sitter parse errors (ERROR / MISSING nodes) that the
 // parser already collected on the file.
 func ruleSyntax(c *ctx) []Diagnostic {
@@ -243,6 +251,43 @@ func ruleUnknownType(c *ctx) []Diagnostic {
 				URI: c.uri, Span: ast.SpanOf(st), Severity: Warning, Rule: "unknown-type",
 				Message: `type "Unknown" should be avoided; consider a specific type`,
 			})
+		}
+		return true
+	})
+	return out
+}
+
+// ruleIntentCount flags bodies whose behavior has been split across enough
+// functional intents to become difficult to read as a single contract.
+func ruleIntentCount(c *ctx) []Diagnostic {
+	var out []Diagnostic
+	check := func(kind, name string, intents []*ast.FunctionalIntent) {
+		count := len(intents)
+		if count < manyIntentsThreshold {
+			return
+		}
+
+		severity := Warning
+		threshold := manyIntentsThreshold
+		message := fmt.Sprintf("%s %q has a lot of functional intents (%d), which may indicate the %s is too large; move some intents into one or more additional %ss", kind, name, count, kind, kind)
+		if count >= tooManyIntentsThreshold {
+			severity = Error
+			threshold = tooManyIntentsThreshold
+			message = fmt.Sprintf("%s %q has too many functional intents (%d), indicating the %s is too large; move some intents into one or more additional %ss", kind, name, count, kind, kind)
+		}
+
+		out = append(out, Diagnostic{
+			URI: c.uri, Span: ast.SpanOf(intents[threshold-1]), Severity: severity,
+			Rule: "intent-count", Message: message,
+		})
+	}
+
+	ast.Inspect(c.file, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FunctionDecl:
+			check("function", n.Name.String(), n.Intents)
+		case *ast.MethodMember:
+			check("method", n.Name.Name, n.Intents)
 		}
 		return true
 	})

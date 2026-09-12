@@ -243,6 +243,69 @@ func TestHoverConnection(t *testing.T) {
 	}
 }
 
+func TestHoverC4Markdown(t *testing.T) {
+	handler := NewHandler()
+	uri := protocol.DocumentUri("file:///test/c4-hover.bhaus")
+	content := `SYSTEM Shop "Online shop":
+    CONTAINER API "Public API":
+        COMPONENT Checkout "Handles checkout":
+`
+	handler.Documents[string(uri)] = content
+	file, err := handler.Cache.Parse(string(uri), content)
+	if err != nil {
+		t.Fatalf("failed to parse: %v", err)
+	}
+	handler.Files[string(uri)] = file
+	handler.Table = analysis.BuildSymbolTable(handler.Files)
+
+	tests := []struct {
+		name string
+		line uint32
+		char uint32
+		want string
+	}{
+		{
+			name: "system",
+			line: 0,
+			char: 8,
+			want: "**System** Shop\n\n---\n\nOnline shop",
+		},
+		{
+			name: "container",
+			line: 1,
+			char: 15,
+			want: "**Container** Shop.API\n\n---\n\nPublic API",
+		},
+		{
+			name: "component",
+			line: 2,
+			char: 19,
+			want: "**Component** Shop.API.Checkout\n\n---\n\nHandles checkout",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hover, err := handler.TextDocumentHover(nil, &protocol.HoverParams{
+				TextDocumentPositionParams: protocol.TextDocumentPositionParams{
+					TextDocument: protocol.TextDocumentIdentifier{URI: uri},
+					Position:     protocol.Position{Line: tt.line, Character: tt.char},
+				},
+			})
+			if err != nil {
+				t.Fatalf("hover: %v", err)
+			}
+			if hover == nil {
+				t.Fatal("expected hover")
+			}
+			markup := hover.Contents.(protocol.MarkupContent)
+			if markup.Value != tt.want {
+				t.Errorf("hover = %q, want %q", markup.Value, tt.want)
+			}
+		})
+	}
+}
+
 func TestHoverDocComment(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/doc.bhaus")

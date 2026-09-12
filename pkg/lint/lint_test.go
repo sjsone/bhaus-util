@@ -145,6 +145,76 @@ func TestUnknownTypeWarns(t *testing.T) {
 	}
 }
 
+func TestFunctionalIntentCount(t *testing.T) {
+	intentLines := func(n int) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			b.WriteString("    > do one step\n")
+		}
+		return b.String()
+	}
+
+	tests := []struct {
+		name         string
+		count        int
+		wantSeverity Severity
+		wantMessage  string
+		wantAdvice   string
+		wantLine     uint32
+		wantDiag     bool
+	}{
+		{name: "below threshold", count: 4},
+		{name: "a lot", count: 5, wantSeverity: Warning, wantMessage: "a lot of functional intents (5)", wantAdvice: "function is too large; move some intents into one or more additional functions", wantLine: 6, wantDiag: true},
+		{name: "below error threshold", count: 9, wantSeverity: Warning, wantMessage: "a lot of functional intents (9)", wantAdvice: "function is too large; move some intents into one or more additional functions", wantLine: 6, wantDiag: true},
+		{name: "too many", count: 10, wantSeverity: Error, wantMessage: "too many functional intents (10)", wantAdvice: "function is too large; move some intents into one or more additional functions", wantLine: 11, wantDiag: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := "VERSION 0.1\nFUNCTION work()\n" + intentLines(tt.count)
+			diags := checkSrc(t, src)
+			if got := rulesOf(diags)["intent-count"]; got > 1 {
+				t.Fatalf("intent-count count = %d, want at most 1", got)
+			}
+			d, ok := firstOfRule(diags, "intent-count")
+			if ok != tt.wantDiag {
+				t.Fatalf("intent-count present = %v, want %v; diagnostic=%+v", ok, tt.wantDiag, d)
+			}
+			if !tt.wantDiag {
+				return
+			}
+			if d.Severity != tt.wantSeverity {
+				t.Errorf("severity = %v, want %v", d.Severity, tt.wantSeverity)
+			}
+			if !strings.Contains(d.Message, tt.wantMessage) {
+				t.Errorf("message = %q, want it to contain %q", d.Message, tt.wantMessage)
+			}
+			if !strings.Contains(d.Message, tt.wantAdvice) {
+				t.Errorf("message = %q, want it to contain advice %q", d.Message, tt.wantAdvice)
+			}
+			if d.Span.Start.Line != tt.wantLine {
+				t.Errorf("diagnostic line = %d, want %d", d.Span.Start.Line, tt.wantLine)
+			}
+		})
+	}
+}
+
+func TestFunctionalIntentCountChecksMethods(t *testing.T) {
+	src := "VERSION 0.1\n" +
+		"STRUCT S:\n" +
+		"    PUBLIC work()\n" +
+		"        > do step one\n" +
+		"        > do step two\n" +
+		"        > do step three\n" +
+		"        > do step four\n" +
+		"        > do step five\n"
+	d, ok := firstOfRule(checkSrc(t, src), "intent-count")
+	if !ok || d.Severity != Warning || !strings.Contains(d.Message, `method "work"`) ||
+		!strings.Contains(d.Message, "method is too large; move some intents into one or more additional methods") {
+		t.Fatalf("expected method intent-count warning, got %+v (ok=%v)", d, ok)
+	}
+}
+
 func TestSyntaxError(t *testing.T) {
 	src := "VERSION 0.1\nCLASS @@@ bad!!!\n"
 	d, ok := firstOfRule(checkSrc(t, src), "syntax")
