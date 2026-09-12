@@ -12,8 +12,9 @@ STRUCT Domain/Entity/User:
     PUBLIC manager: ?Integer
 ```
 
-It parses `.bhaus` files into a typed AST.
-Every tool here is built on that AST: the editor language server, the linter and the code scaffolder.
+It parses `.bhaus` files into a typed AST and can extract `.bhaus` designs from
+existing source. The toolset includes the editor language server, linter,
+source importer and code scaffolder.
 
 The toolset is written in Go.
 The pipeline has three stages:
@@ -38,6 +39,10 @@ You need Go 1.27 or later.
    ```bash
    ./bin/bhaus-util scaffold go bhaus/examples/user.bhaus
    ```
+4. Import an existing Go package as a BHaus design:
+   ```bash
+   ./bin/bhaus-util import go --out-dir design ./pkg/model
+   ```
 
 Run `./bin/bhaus-util help` for the full command list. Run
 `./bin/bhaus-util help <command>` for one command's flags and examples.
@@ -60,7 +65,7 @@ For the full grammar, read the language specification in the `bhaus/` directory.
 
 ## Modes
 
-The toolset runs as five commands. Each command uses the same parser and AST.
+The toolset runs as six commands.
 
 ### Language Server (`ls`)
 
@@ -116,14 +121,43 @@ With `--out-dir` it writes files instead.
 The built-in languages are `go`, `typescript` and `php`.
 You can add more with YAML definitions in the template directory.
 
+### Import
+
+The `import` command extracts design declarations from existing source code.
+It writes one `.bhaus` document per source package, preserving the source
+directory structure when `--out-dir` is used. Without `--out-dir`, it streams
+the generated design to stdout.
+
+```bash
+# Print a design for one Go package
+./bin/bhaus-util import go ./pkg/model
+
+# Import several package trees into ./design
+./bin/bhaus-util import go --out-dir ./design ./cmd ./pkg
+```
+
+Go is the first built-in import language. The importer uses Go's syntax tree,
+skips tests and generated files, maps structs, interfaces, functions, methods
+and types, and adds `EXTERN` and `INCLUDE` declarations where needed. Go doc
+comments on functions and methods become imperative functional intent lines.
+Explicit `// TODO:`, `// >` and `// Intent:` contracts are preserved and
+combined with non-duplicate behavior from the doc comment, up to three intents.
+A package with no importable declarations is not written; the command reports
+the skipped output and reason on stderr.
+
 ### Skill
 
-The `skill` command manages the agentic skill for BHaus.
-The skill teaches an AI agent to generate and update code from `.bhaus` files.
+The `skill` command manages the bundled agentic skills for BHaus. `bhaus`
+teaches an AI agent to generate and update code from `.bhaus` files;
+`bhaus-import` teaches it to create and refine `.bhaus` designs from existing
+source, using the Go importer when applicable.
 
 ```bash
 # Install into a known agent's skill directory
 ./bin/bhaus-util skill install bhaus --agent claude
+
+# Install the source-to-design workflow
+./bin/bhaus-util skill install bhaus-import --agent claude
 
 # Or into an explicit directory
 ./bin/bhaus-util skill install bhaus --dir ./.claude/skills

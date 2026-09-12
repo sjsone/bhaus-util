@@ -87,9 +87,9 @@ CLASS Domain/User/User:
     PRIVATE roles: Array[String]
     PRIVATE email: ?String
     PUBLIC addRole(String)
-        > adds the role when it is not already present
+        > add the role when it is not already present
     PUBLIC hasRole(String): Boolean
-        > returns whether the user has the given role
+        > return whether the user has the given role
 ```
 
 Notes on the result:

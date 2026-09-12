@@ -1,8 +1,10 @@
 package skill
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -79,6 +81,20 @@ func TestGetAvailableSkillsBundlesBhausImport(t *testing.T) {
 	}
 	if hasLanguageRefs != 4 {
 		t.Errorf("expected go/php/swift/language-spec references among %v", s.Files)
+	}
+
+	manifest, err := fs.ReadFile(s.fs, filepath.Join(s.SkillFsPath, "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{
+		"bhaus-util import go --out-dir design <path>...",
+		"skipped cmd/tool/main.bhaus: package main has no importable declarations",
+		"Write intent as an imperative command",
+	} {
+		if !strings.Contains(string(manifest), required) {
+			t.Errorf("bhaus-import/SKILL.md does not document %q", required)
+		}
 	}
 }
 

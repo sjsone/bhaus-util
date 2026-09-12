@@ -79,9 +79,9 @@ STRUCT User:
     PUBLIC roles: Array[String]
     PRIVATE accessToken: ?String
     PUBLIC addRole(String)
-        > adds the role when it is not already present
+        > add the role when it is not already present
     PUBLIC hasRole(String): Boolean
-        > returns whether the user has the given role
+        > return whether the user has the given role
 ```
 
 ```bhaus
@@ -91,11 +91,11 @@ INCLUDE user.bhaus
 
 PROTOCOL UserRepository:
     PUBLIC find(by: UUID): ?User
-        > returns the user with the given identifier
-        > throws or returns null when no user matches
+        > return the user with the given identifier
+        > throw or return null when no user matches
     PUBLIC save(User): Boolean
-        > persists the user
-        > returns whether the save succeeded
+        > persist the user
+        > return whether the save succeeded
 ```
 
 Notes on the result:

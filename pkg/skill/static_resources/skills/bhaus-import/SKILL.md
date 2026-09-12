@@ -22,7 +22,8 @@ An import extracts three things from the code:
 - the intended behaviour.
 
 It drops the rest. This skill turns source code into `.bhaus` files that
-describe the same system. It works for any language.
+describe the same system. `bhaus-util import` provides an AST-based first pass
+for Go. For other languages, perform the mapping manually.
 
 ## Why import instead of writing the design by hand
 
@@ -63,19 +64,44 @@ Follow these steps in order.
    files, and config files. A design document is a selective view. If the
    user names nothing specific, ask. Or state your scope and let the user
    correct it.
-2. Read whole source files. Do not read snippets. For each type, read its
+2. When the source language is supported, run the importer to create the
+   structural first pass. Go is currently supported:
+
+   ```bash
+   bhaus-util import go --out-dir design <path>...
+   ```
+
+   Paths may be files or directories; directories are searched recursively.
+   The command writes one `.bhaus` file per package and mirrors the source
+   tree below `design/`. It skips tests, generated Go files, vendored code,
+   `testdata`, hidden directories, and packages with no importable
+   declarations. A skipped package is reported with its output path and
+   reason, for example:
+
+   ```text
+   skipped cmd/tool/main.bhaus: package main has no importable declarations
+   ```
+
+   Do not create an empty `.bhaus` file for a skipped package. The command
+   does not remove stale output from an earlier run; remove such a file only
+   when it is clearly generated output and the user wants the output tree
+   synchronized.
+3. Read whole source files. Do not read snippets. For each type, read its
    callers and importers too. Relations that span files belong in the design:
    who implements an interface, who constructs what.
-3. Map the types. Use the mapping table below. Then use the per-language
-   guide in `references/` when one exists for the source language.
-4. Write intent lines from each method body. See _Intent lines_. This step
-   gives the import its value.
-5. Check source comments for roles. A comment such as `// User is an account
+4. Review and refine the generated design. The importer determines syntax and
+   shape; it cannot replace reading bodies and call sites for domain intent,
+   roles, or architectural judgment. For an unsupported language, create this
+   first pass manually using the mapping table and the per-language guide in
+   `references/`.
+5. Write or correct intent lines from each method body. See _Intent lines_.
+   This step gives the import its value.
+6. Check source comments for roles. A comment such as `// User is an account
    holder` states a role. Apply the _Roles and protocols_ rule. Do not drop a
    role that the source states.
-6. Lay out the files. Split by module. Add `VERSION`, `INCLUDE`, and `EXTERN`
+7. Lay out the files. Split by module. Add `VERSION`, `INCLUDE`, and `EXTERN`
    as needed. Write the declarations.
-7. Verify with the linter. Run `bhaus-util lint` on every file you wrote. Fix
+8. Verify with the linter. Run `bhaus-util lint` on every file you wrote. Fix
    what it reports. See _Verify_.
 
 ## Mapping source concepts to BHaus
@@ -119,11 +145,18 @@ for regeneration: `scaffold` copies them into `// TODO:` stubs and the `bhaus`
 skill implements them. A reader must be able to reimplement the body from the
 intent alone.
 
-- Read the whole body. Write one to three lines that say **what** the method
-  does, not how: `> returns the user with the given id`, `> adds the role when
-  it is not already present`, `> returns null when no user matches`.
+- Write intent as an imperative command. Read the whole body and write one to
+  three lines that say **what** the method does, not how: `> return the user
+  with the given id`, `> add the role when it is not already present`,
+  `> return null when no user matches`.
+- Preserve explicit contracts from source comments: `// TODO: ...`, `// > ...`
+  and `// Intent: ...`. For Go, the importer combines them with non-duplicate
+  behavior inferred from the declaration's doc comment, explicit contracts
+  first, up to three intents. A doc sentence that cannot be written as a
+  behavioral command remains a `#` comment. Review the combined result against
+  the implementation; comments are evidence, not a substitute for reading it.
 - Fold failure cases into the intents. An error return in the source becomes
-  `> returns null when ...` or `> returns whether ... succeeded`. Do not write
+  `> return null when ...` or `> return whether ... succeeded`. Do not write
   `Unknown` or a fake type for it.
 - A trivial body, such as a field accessor, gets a short intent or none.
 - Never paste code into an intent line. If the body is too complex for a

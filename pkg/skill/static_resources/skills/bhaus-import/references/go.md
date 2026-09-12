@@ -1,5 +1,29 @@
 # Importing Go
 
+## Start with the Go importer
+
+Run the AST-based importer before refining the design by hand:
+
+```bash
+bhaus-util import go --out-dir design <path>...
+```
+
+It accepts Go files and directories, searches directories recursively, and
+writes one `.bhaus` file per package while preserving the source tree. It skips
+tests, generated Go files, vendored code, `testdata`, hidden directories, and
+packages with no importable declarations. Empty packages are reported as
+skipped instead of producing `VERSION`-only files.
+
+The importer maps declarations, references, `INCLUDE`s and `EXTERN`s. Treat
+that output as a structural first pass: read implementations and call sites,
+then correct inferred behavior, roles, and design boundaries.
+
+For functions and methods, explicit `// TODO:`, `// >` and `// Intent:`
+contracts are preserved. They are combined with non-duplicate behavioral
+commands inferred from Go doc comments, explicit contracts first, up to three
+intent lines. Explanatory doc text remains a BHaus `#` comment. Verify every
+intent against the function body.
+
 ## Mapping notes
 
 - **Package** → path prefix. Use the package name, not the full import path
@@ -115,11 +139,11 @@ STRUCT Model/Profile:
 
 PROTOCOL Model/Repository:
     PUBLIC findById(Integer): ?Model/User
-        > returns the user with the given id
-        > returns null when no user matches or the id is invalid
+        > return the user with the given id
+        > return null when no user matches or the id is invalid
     PUBLIC save(Model/User): Boolean
-        > persists the user
-        > returns whether the save succeeded
+        > persist the user
+        > return whether the save succeeded
 ```
 
 Notes on the result:
@@ -127,7 +151,7 @@ Notes on the result:
 - `Status` is an enum → `EXTERN` + values comment. `Config` is a map →
   external, with a comment explaining why.
 - `(T, error)` and nil returns collapse to `?T`; the error case is spelled out
-  in the intent (`returns null when no user matches or the id is invalid`).
+  in the intent (`return null when no user matches or the id is invalid`).
 - The unexported `repo` struct is dropped: `Model/Repository` names the
   capability, and the design has one implementation.
 - The anonymous `store` is outside the design; the intents describe what

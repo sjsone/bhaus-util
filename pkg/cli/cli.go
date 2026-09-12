@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/sjsone/bhaus-util/pkg/importer"
 	"github.com/sjsone/bhaus-util/pkg/scaffold"
 	"github.com/sjsone/bhaus-util/pkg/version"
 )
@@ -32,6 +33,8 @@ func Run(args []string) int {
 		return handleLint(args[2:])
 	case "scaffold":
 		return handleScaffold(args[2:])
+	case "import":
+		return handleImport(args[2:])
 	case "ls":
 		return handleLS(args[2:])
 	case "skills":
@@ -69,6 +72,8 @@ func helpFor(command string) int {
 		lintUsage(os.Stdout)
 	case "scaffold":
 		scaffoldUsage(os.Stdout)
+	case "import":
+		importUsage(os.Stdout)
 	case "ls":
 		lsUsage(os.Stdout)
 	case "skill":
@@ -89,7 +94,7 @@ func printUsage() {
 	fmt.Printf(`bhaus-util — tooling for the BHaus modelling language
 
 Parses .bhaus files into a typed AST and drives everything built on it: the
-editor language server, linting and target-language scaffolding.
+editor language server, linting, source importing and target-language scaffolding.
 
 Usage:
   bhaus-util <command> [flags] [arguments]
@@ -97,6 +102,7 @@ Usage:
 Commands:
   ls          Run the language server over stdio (started by editors, not humans)
   lint        Check a .bhaus file for problems
+  import      Create .bhaus designs from existing source code
   scaffold    Generate rough target-language source from .bhaus declarations
   skill       Manage agentic skill for BHaus support
   version     Print the build version
@@ -109,11 +115,15 @@ Examples:
   # Generate Go from a model and print it to stdout
   bhaus-util scaffold go domain/user.bhaus
 
+  # Create BHaus designs from the Go packages under ./pkg
+  bhaus-util import go --out-dir design ./pkg
+
   # Generate TypeScript for every .bhaus file into a directory tree
   bhaus-util scaffold typescript --out-dir ./gen domain/*.bhaus
 
+Import languages: %v.
 Scaffold languages: %v (plus any YAML defs found in --template-dir).
 
 Run "bhaus-util <command> --help" for flags, defaults and per-command examples.
-`, scaffold.Available())
+`, importer.Available(), scaffold.Available())
 }

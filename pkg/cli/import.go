@@ -1,0 +1,244 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/sjsone/bhaus-util/pkg/importer"
+	_ "github.com/sjsone/bhaus-util/pkg/importer/language" // registers the Go importer
+)
+
+// handleImport reads source files and emits BHaus design documents. Flags must
+// precede source paths for the same reason as the scaffold command: Go's flag
+// package stops parsing at the first positional argument.
+func handleImport(args []string) int {
+	if len(args) < 1 || isHelpFlag(args[0]) {
+		out := os.Stderr
+		code := 1
+		if len(args) >= 1 && isHelpFlag(args[0]) {
+			out, code = os.Stdout, 0
+		}
+		importUsage(out)
+		return code
+	}
+
+	language := args[0]
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	fs.Usage = func() { importUsage(os.Stderr) }
+	outDir := fs.String("out-dir", "", "write generated .bhaus files here; default: stream to stdout")
+	if err := fs.Parse(args[1:]); err != nil {
+		return 1
+	}
+	paths := fs.Args()
+	if len(paths) == 0 {
+		fmt.Fprintln(os.Stderr, "bhaus-util: import requires at least one source file or directory")
+		return 1
+	}
+	for _, path := range paths {
+		if strings.HasPrefix(path, "-") {
+			fmt.Fprintf(os.Stderr, "bhaus-util: %q looks like a flag but appears after a source path; put all flags before the source paths\n", path)
+			return 1
+		}
+	}
+
+	imp, err := importer.Get(language)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bhaus-util: %v\n", err)
+		return 1
+	}
+	sources, err := collectImportSources(paths, imp.Extensions())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bhaus-util: collecting source files: %v\n", err)
+		return 1
+	}
+	if len(sources) == 0 {
+		fmt.Fprintf(os.Stderr, "bhaus-util: no %s source files found under the given paths\n", language)
+		return 1
+	}
+
+	result, err := imp.Import(sources)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bhaus-util: importing %s: %v\n", language, err)
+		return 1
+	}
+	for _, skipped := range result.Skipped {
+		fmt.Fprintf(os.Stderr, "skipped %s: %s\n", skipped.Path, skipped.Reason)
+	}
+	if len(result.Files) == 0 && len(result.Skipped) > 0 {
+		return 0
+	}
+	if len(result.Files) == 0 {
+		fmt.Fprintln(os.Stderr, "bhaus-util: import produced no design documents")
+		return 1
+	}
+	if *outDir == "" {
+		streamImportedFiles(os.Stdout, result.Files)
+		return 0
+	}
+	if err := writeImportedFiles(*outDir, result.Files); err != nil {
+		fmt.Fprintf(os.Stderr, "bhaus-util: writing files: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func importUsage(w io.Writer) {
+	fmt.Fprintf(w, `bhaus-util import — create BHaus designs from existing source code
+
+Usage:
+  bhaus-util import <language> [flags] <path>...
+
+Reads source files in the chosen language and emits one .bhaus design document
+per source package. Directories are searched recursively. Tests, generated Go
+files, vendor directories and hidden directories are skipped. Packages with no
+importable declarations are also skipped and reported on stderr.
+
+Go function and method documentation is converted to imperative functional
+intents. Explicit // TODO:, // > and // Intent: contracts are preserved and
+combined with non-duplicate behavior from doc comments. Explanatory text that
+is not a behavioral command remains a BHaus # comment.
+
+Arguments:
+  <language>   Source language. One of: %v
+  <path>...    One or more source files or directories.
+
+Flags (MUST come before the source paths):
+  --out-dir <dir>   Write design files under this directory, preserving the
+                    source package tree. Default: stream to stdout.
+
+Examples:
+  # Print a BHaus design for the current Go package
+  bhaus-util import go .
+
+  # Import every Go package into a mirrored design tree
+  bhaus-util import go --out-dir design ./cmd ./pkg
+`, importer.Available())
+}
+
+func collectImportSources(paths, extensions []string) ([]importer.SourceFile, error) {
+	exts := make(map[string]bool, len(extensions))
+	for _, ext := range extensions {
+		exts[strings.ToLower(ext)] = true
+	}
+
+	absPaths := make([]string, 0, len(paths))
+	baseCandidates := make([]string, 0, len(paths))
+	for _, path := range paths {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Stat(absolute)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		absPaths = append(absPaths, absolute)
+		if info.IsDir() {
+			baseCandidates = append(baseCandidates, absolute)
+		} else {
+			baseCandidates = append(baseCandidates, filepath.Dir(absolute))
+		}
+	}
+	base := commonDirectory(baseCandidates)
+
+	seen := make(map[string]bool)
+	var filenames []string
+	for _, path := range absPaths {
+		info, _ := os.Stat(path)
+		if !info.IsDir() {
+			if exts[strings.ToLower(filepath.Ext(path))] && !seen[path] {
+				seen[path] = true
+				filenames = append(filenames, path)
+			}
+			continue
+		}
+		err := filepath.WalkDir(path, func(current string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() {
+				name := entry.Name()
+				if current != path && (strings.HasPrefix(name, ".") || name == "vendor" || name == "testdata") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if exts[strings.ToLower(filepath.Ext(entry.Name()))] && !seen[current] {
+				seen[current] = true
+				filenames = append(filenames, current)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	sort.Strings(filenames)
+
+	sources := make([]importer.SourceFile, 0, len(filenames))
+	for _, filename := range filenames {
+		content, err := os.ReadFile(filename)
+		if err != nil {
+			return nil, fmt.Errorf("reading %s: %w", filename, err)
+		}
+		relative, err := filepath.Rel(base, filename)
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, importer.SourceFile{Path: filepath.ToSlash(relative), Content: string(content)})
+	}
+	return sources, nil
+}
+
+func commonDirectory(paths []string) string {
+	if len(paths) == 0 {
+		return "."
+	}
+	common := filepath.Clean(paths[0])
+	for _, path := range paths[1:] {
+		path = filepath.Clean(path)
+		for {
+			relative, err := filepath.Rel(common, path)
+			if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				break
+			}
+			parent := filepath.Dir(common)
+			if parent == common {
+				break
+			}
+			common = parent
+		}
+	}
+	return common
+}
+
+func writeImportedFiles(outDir string, files []importer.GeneratedFile) error {
+	for _, file := range files {
+		destination := filepath.Join(outDir, filepath.FromSlash(file.Path))
+		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(destination, []byte(file.Content), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "wrote %s\n", destination)
+	}
+	return nil
+}
+
+func streamImportedFiles(w io.Writer, files []importer.GeneratedFile) {
+	if len(files) == 1 {
+		io.WriteString(w, files[0].Content)
+		return
+	}
+	for _, file := range files {
+		fmt.Fprintf(w, "# ==== %s ====\n%s\n", file.Path, file.Content)
+	}
+}

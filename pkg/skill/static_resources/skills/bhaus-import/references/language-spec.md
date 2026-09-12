@@ -140,7 +140,7 @@ intent; it is not executable.
 
 ```bhaus
     PUBLIC getIdentifier(): UUID
-        > returns current or creates new
+        > return current or create new
 ```
 
 ## C4 model

@@ -23,6 +23,7 @@ var staleNames = []string{"bhaus-" + "cli", "bhaus-" + "ls"}
 func TestSubcommandUsageUsesCanonicalName(t *testing.T) {
 	usages := map[string]func(io.Writer){
 		"lint":          lintUsage,
+		"import":        importUsage,
 		"scaffold":      scaffoldUsage,
 		"ls":            lsUsage,
 		"skill":         skillUsage,
