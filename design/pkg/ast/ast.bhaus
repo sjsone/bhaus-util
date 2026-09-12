@@ -1,0 +1,344 @@
+VERSION 0.1
+
+# Go enum ConnectionArrow has values: arrowUnidirectional, arrowBidirectional, arrowShorthand.
+EXTERN Ast/ConnectionArrow
+
+# Ast/InspectArgument represents an anonymous Go type with no direct BHaus representation.
+EXTERN Ast/InspectArgument
+
+# Go enum Visibility has values: public, private, protected.
+EXTERN Ast/Visibility
+
+# Pos is a 0-based position in a source document.
+# Column is a byte offset on the line (matching tree-sitter convention).
+STRUCT Ast/Pos:
+    PUBLIC line: UnsignedInteger
+    PUBLIC column: UnsignedInteger
+    # byte offset from start of document
+    PUBLIC offset: UnsignedInteger
+
+# Span is a half-open range [Start, End).
+STRUCT Ast/Span:
+    PUBLIC start: Ast/Pos
+    PUBLIC end: Ast/Pos
+
+# Every concrete AST node embeds Base. Base carries the node's Span.
+CLASS Ast/Base IMPLEMENTS Ast/Node:
+    PUBLIC pos(): Ast/Pos
+    PUBLIC end(): Ast/Pos
+    PUBLIC span(): Ast/Span
+
+# Ident is a simple identifier token (name of a system, container, etc.).
+STRUCT Ast/Ident:
+    PUBLIC base: Ast/Base
+    PUBLIC name: String
+
+# QualifiedName is a slash-separated contextual name: "Domain/Entity/User".
+CLASS Ast/QualifiedName:
+    PUBLIC base: Ast/Base
+    PUBLIC segments: Array[?Ast/Ident]
+    PUBLIC string(): String
+    PUBLIC simple(): String
+    PUBLIC isPath(): Boolean
+
+# C4Path is a dot-separated C4 path: "MailSystem.MTA".
+CLASS Ast/C4Path:
+    PUBLIC base: Ast/Base
+    PUBLIC segments: Array[?Ast/Ident]
+    PUBLIC string(): String
+
+# SystemDecl is a SYSTEM declaration in the C4 model.
+# SYSTEM MailSystem "Mail Backend":
+# CONTAINER MTA "Mail Transfer Agent":
+# COMPONENT SmtpServer:
+# CONTAINER Database:
+CLASS Ast/SystemDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/Ident
+    # optional quoted description, without quotes
+    PUBLIC description: String
+    PUBLIC containers: Array[?Ast/ContainerDecl]
+    # implicit-source connections
+    PUBLIC connections: Array[?Ast/ConnectionShorthand]
+    PRIVATE declNode()
+
+# ContainerDecl is a CONTAINER declaration.
+# CONTAINER MTA "Mail Transfer Agent":
+# COMPONENT SmtpServer:
+# CONNECTION => MailSystem.Database
+CLASS Ast/ContainerDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/Ident
+    PUBLIC description: String
+    PUBLIC components: Array[?Ast/ComponentDecl]
+    PUBLIC connections: Array[?Ast/ConnectionShorthand]
+    PRIVATE declNode()
+
+# ComponentDecl is a COMPONENT declaration.
+# COMPONENT AuthModule "Auth":
+# CONNECTION => MailSystem.MTA
+CLASS Ast/ComponentDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/Ident
+    PUBLIC description: String
+    PUBLIC connections: Array[?Ast/ConnectionShorthand]
+    PRIVATE declNode()
+
+# ConnectionDecl is a top-level CONNECTION declaration.
+# CONNECTION MailSystem.MTA -> MailSystem.MDA
+CLASS Ast/ConnectionDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC source: ?Ast/C4Path
+    PUBLIC arrow: Ast/ConnectionArrow
+    PUBLIC target: ?Ast/C4Path
+    PUBLIC string(): String
+    PRIVATE declNode()
+
+# ConnectionShorthand is a nested CONNECTION => target. The source is the
+# enclosing system, container or component (the semantic context).
+# CONNECTION => MailSystem.MTA
+STRUCT Ast/ConnectionShorthand:
+    PUBLIC base: Ast/Base
+    PUBLIC target: ?Ast/C4Path
+
+# ClassDecl is a CLASS declaration.
+# CLASS Controller/UserController EXTENDS Base/Controller IMPLEMENTS Event/Listener:
+# PUBLIC index(): String
+CLASS Ast/ClassDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/QualifiedName
+    # nil if absent
+    PUBLIC extends: ?Ast/QualifiedName
+    PUBLIC implements: Array[?Ast/QualifiedName]
+    PUBLIC members: Array[Ast/ClassMember]
+    PRIVATE declNode()
+
+# StructDecl is a STRUCT declaration.
+# STRUCT Domain/Entity/User:
+# PUBLIC name: String
+CLASS Ast/StructDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/QualifiedName
+    PUBLIC members: Array[Ast/StructMember]
+    PRIVATE declNode()
+
+# ProtocolDecl is a PROTOCOL declaration.
+# PROTOCOL Domain/Repository:
+# PUBLIC findById(Integer): ?Domain/Entity/User
+CLASS Ast/ProtocolDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/QualifiedName
+    PUBLIC members: Array[Ast/ProtocolMember]
+    PRIVATE declNode()
+
+# FunctionDecl is a top-level FUNCTION/FUNC declaration.
+# FUNCTION calculateTotal(Array[Integer]): Integer
+CLASS Ast/FunctionDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/QualifiedName
+    PUBLIC params: Array[?Ast/Parameter]
+    # nil = no return type
+    PUBLIC result: Ast/TypeRef
+    # "> ..." lines describing the body, in source order
+    PUBLIC intents: Array[?Ast/FunctionalIntent]
+    PRIVATE declNode()
+
+# VersionDecl is the VERSION directive: VERSION 0.1
+CLASS Ast/VersionDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC version: String
+    PRIVATE declNode()
+
+# IncludeDecl is an INCLUDE directive: INCLUDE *.bhaus
+CLASS Ast/IncludeDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    # glob pattern as written
+    PUBLIC pattern: String
+    PRIVATE declNode()
+
+# ExternDecl is an EXTERN declaration: EXTERN Domain/ExternalType
+CLASS Ast/ExternDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/QualifiedName
+    PRIVATE declNode()
+
+# Comment is a single-line "# ..." comment.
+STRUCT Ast/Comment:
+    PUBLIC base: Ast/Base
+    PUBLIC text: String
+
+# SyntaxError records a tree-sitter parse error (ERROR or MISSING node).
+STRUCT Ast/SyntaxError:
+    PUBLIC span: Ast/Span
+    PUBLIC message: String
+    # "Error" or "Warning"
+    PUBLIC severity: String
+
+# File is a parsed BHaus document. It is the root of every AST.
+STRUCT Ast/File:
+    PUBLIC base: Ast/Base
+    PUBLIC uri: String
+    # all top-level declarations in source order
+    PUBLIC decls: Array[Ast/Decl]
+    PUBLIC comments: Array[?Ast/Comment]
+    PUBLIC errors: Array[Ast/SyntaxError]
+
+# PropertyMember is a field/property declaration in a CLASS, STRUCT or PROTOCOL.
+# PUBLIC name: String
+CLASS Ast/PropertyMember IMPLEMENTS Ast/ClassMember, Ast/StructMember, Ast/ProtocolMember:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/Ident
+    PUBLIC vis: Ast/Visibility
+    PUBLIC type: Ast/TypeRef
+    PUBLIC visibility(): Ast/Visibility
+    PRIVATE classMember()
+    PRIVATE structMember()
+    PRIVATE protocolMember()
+
+# MethodMember is a method declaration in a CLASS, STRUCT or PROTOCOL.
+# OVERRIDE PUBLIC validate(x String): Boolean
+CLASS Ast/MethodMember IMPLEMENTS Ast/ClassMember, Ast/StructMember, Ast/ProtocolMember:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/Ident
+    PUBLIC vis: Ast/Visibility
+    # OVERRIDE keyword present (only meaningful in CLASS)
+    PUBLIC override: Boolean
+    PUBLIC params: Array[?Ast/Parameter]
+    # nil = no return type (void procedure)
+    PUBLIC returnType: Ast/TypeRef
+    # "> ..." lines describing the body, in source order
+    PUBLIC intents: Array[?Ast/FunctionalIntent]
+    PUBLIC visibility(): Ast/Visibility
+    PRIVATE classMember()
+    PRIVATE structMember()
+    PRIVATE protocolMember()
+
+# Parameter is a formal parameter in a method or function.
+# name Type
+STRUCT Ast/Parameter:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/Ident
+    PUBLIC type: Ast/TypeRef
+
+# FunctionalIntent is a "> ..." line. It states what a function or method
+# body must do. It is free text, with the leading ">" stripped. It attaches
+# to a MethodMember or a FunctionDecl. It carries no visibility and declares
+# no symbol.
+STRUCT Ast/FunctionalIntent:
+    PUBLIC base: Ast/Base
+    PUBLIC text: String
+
+# SimpleType is a built-in type: String, Integer, Boolean, etc.
+CLASS Ast/SimpleType IMPLEMENTS Ast/TypeRef:
+    PUBLIC base: Ast/Base
+    PUBLIC name: String
+    PRIVATE typeRefNode()
+
+# NamedType is a reference to a user-defined type by contextual name.
+# In the AST, every user type reference is a NamedType that wraps a QualifiedName.
+# This differs from a QualifiedName in declaration position. The difference
+# makes precise reference finding possible.
+CLASS Ast/NamedType IMPLEMENTS Ast/TypeRef:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/QualifiedName
+    PRIVATE typeRefNode()
+
+# ArrayType is Array[ElementType].
+CLASS Ast/ArrayType IMPLEMENTS Ast/TypeRef:
+    PUBLIC base: Ast/Base
+    PUBLIC elem: Ast/TypeRef
+    PRIVATE typeRefNode()
+
+# BitWidth is the numeric literal argument of a Bits<N> type, e.g. the 8 in Bits<8>.
+STRUCT Ast/BitWidth:
+    PUBLIC base: Ast/Base
+    PUBLIC value: Integer
+
+# BitsType is Bits<Width>, a fixed-width sequence of bits.
+CLASS Ast/BitsType IMPLEMENTS Ast/TypeRef:
+    PUBLIC base: Ast/Base
+    PUBLIC width: ?Ast/BitWidth
+    PRIVATE typeRefNode()
+
+# OptionalType is ?InnerType.
+CLASS Ast/OptionalType IMPLEMENTS Ast/TypeRef:
+    PUBLIC base: Ast/Base
+    PUBLIC inner: Ast/TypeRef
+    PRIVATE typeRefNode()
+
+# UnionType is Left | Right (grammar allows exactly two branches).
+CLASS Ast/UnionType IMPLEMENTS Ast/TypeRef:
+    PUBLIC base: Ast/Base
+    PUBLIC left: Ast/TypeRef
+    PUBLIC right: Ast/TypeRef
+    PRIVATE typeRefNode()
+
+# All AST node types implement Node.
+PROTOCOL Ast/Node:
+    PUBLIC pos(): Ast/Pos
+    PUBLIC end(): Ast/Pos
+
+# Decl is any top-level declaration in source order.
+PROTOCOL Ast/Decl:
+    PRIVATE declNode()
+
+# ClassMember is implemented by PropertyMember and MethodMember.
+# Use a type switch to discriminate:
+# switch m := member.(type) {
+# case *PropertyMember: ...
+# case *MethodMember: ...
+# }
+PROTOCOL Ast/ClassMember:
+    PUBLIC visibility(): Ast/Visibility
+    PRIVATE classMember()
+
+# StructMember is implemented by PropertyMember and MethodMember.
+PROTOCOL Ast/StructMember:
+    PUBLIC visibility(): Ast/Visibility
+    PRIVATE structMember()
+
+# ProtocolMember is implemented by PropertyMember and MethodMember.
+PROTOCOL Ast/ProtocolMember:
+    PUBLIC visibility(): Ast/Visibility
+    PRIVATE protocolMember()
+
+# TypeRef is a type annotation in the syntax tree.
+# All concrete type nodes implement this interface.
+PROTOCOL Ast/TypeRef:
+    PRIVATE typeRefNode()
+
+# Visitor visits nodes in source order. Walk calls Visit for each node.
+# Walk skips a node's children when Visit returns nil.
+PROTOCOL Ast/Visitor:
+    PUBLIC visit(node: Ast/Node): Ast/Visitor
+
+FUNCTION Ast/at(start: Ast/Pos, end: Ast/Pos): Ast/Base
+    > create a Base spanning [start, end)
+
+FUNCTION Ast/spanOf(n: Ast/Node): Ast/Span
+    > return the span of a node
+
+FUNCTION Ast/contains(sp: Ast/Span, pos: Ast/Pos): Boolean
+    > report whether span contain pos (half-open on end row/col)
+
+FUNCTION Ast/walk(v: Ast/Visitor, node: Ast/Node)
+    > traverse node and its children in source order
+
+FUNCTION Ast/inspect(node: Ast/Node, f: Ast/InspectArgument)
+    > traverse node and its children and call f for each node
+    > skip a node's children when f return false
+
+# The position uses 0-based line and column numbers
+# This is the main way LSP queries map a cursor position to a node
+FUNCTION Ast/nodeAt(root: Ast/Node, line: UnsignedInteger, column: UnsignedInteger): Ast/Node
+    > return the deepest AST node at the given position
+    > return nil if no node contain the position
+
+# Index 0 is the root
+# The last index is the deepest node
+# LSP handlers use PathTo to recover context
+# For example, a handler can check if an Ident sits inside an Extends clause
+# It can also check if a C4Path is a shorthand target
+FUNCTION Ast/pathTo(root: Ast/Node, line: UnsignedInteger, column: UnsignedInteger): Array[Ast/Node]
+    > return the ancestor chain from root to the deepest node at pos
+    > return nil if pos is outside root

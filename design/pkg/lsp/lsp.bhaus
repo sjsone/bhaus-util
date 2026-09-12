@@ -1,0 +1,148 @@
+VERSION 0.1
+INCLUDE ../analysis/analysis.bhaus
+INCLUDE ../parser/parser.bhaus
+
+# Go type glsp.Context is defined outside this design.
+EXTERN Glsp/Context
+
+# Go any may contain values of different concrete types.
+EXTERN Go/Any
+
+# Lsp/HandlerDocumentsMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Lsp/HandlerDocumentsMapEntry
+
+# Lsp/HandlerFilesMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Lsp/HandlerFilesMapEntry
+
+# Go type protocol_3_16.CompletionParams is defined outside this design.
+EXTERN Protocol/CompletionParams
+
+# Go type protocol_3_16.DefinitionParams is defined outside this design.
+EXTERN Protocol/DefinitionParams
+
+# Go type protocol_3_16.DidChangeTextDocumentParams is defined outside this design.
+EXTERN Protocol/DidChangeTextDocumentParams
+
+# Go type protocol_3_16.DidChangeWatchedFilesParams is defined outside this design.
+EXTERN Protocol/DidChangeWatchedFilesParams
+
+# Go type protocol_3_16.DidCloseTextDocumentParams is defined outside this design.
+EXTERN Protocol/DidCloseTextDocumentParams
+
+# Go type protocol_3_16.DidOpenTextDocumentParams is defined outside this design.
+EXTERN Protocol/DidOpenTextDocumentParams
+
+# Go type protocol_3_16.DidSaveTextDocumentParams is defined outside this design.
+EXTERN Protocol/DidSaveTextDocumentParams
+
+# Go type protocol_3_16.DocumentSymbolParams is defined outside this design.
+EXTERN Protocol/DocumentSymbolParams
+
+# Go type protocol_3_16.Hover is defined outside this design.
+EXTERN Protocol/Hover
+
+# Go type protocol_3_16.HoverParams is defined outside this design.
+EXTERN Protocol/HoverParams
+
+# Go type protocol_3_16.InitializeParams is defined outside this design.
+EXTERN Protocol/InitializeParams
+
+# Go type protocol_3_16.InitializedParams is defined outside this design.
+EXTERN Protocol/InitializedParams
+
+# Go type protocol_3_16.Location is defined outside this design.
+EXTERN Protocol/Location
+
+# Go type protocol_3_16.ReferenceParams is defined outside this design.
+EXTERN Protocol/ReferenceParams
+
+# Go type protocol_3_16.SetTraceParams is defined outside this design.
+EXTERN Protocol/SetTraceParams
+
+# Go type protocol_3_16.SymbolInformation is defined outside this design.
+EXTERN Protocol/SymbolInformation
+
+# Go type protocol_3_16.WorkspaceSymbolParams is defined outside this design.
+EXTERN Protocol/WorkspaceSymbolParams
+
+# Go type server.Server is defined outside this design.
+EXTERN Server/Server
+
+# Handler is the LSP request handler that implements all LSP protocols
+CLASS Lsp/Handler:
+    PUBLIC server: ?Server/Server
+    PUBLIC rootUri: String
+    # uri → raw content (for text-based handlers)
+    PUBLIC documents: Array[Lsp/HandlerDocumentsMapEntry]
+    # uri → parsed AST
+    PUBLIC files: Array[Lsp/HandlerFilesMapEntry]
+    # tree-sitter trees (handler never imports tree-sitter)
+    PUBLIC cache: ?Parser/Cache
+    # immutable symbol table, rebuilt on change
+    PUBLIC table: ?Analysis/SymbolTable
+    # definitionLinkSupport records whether the client accepts LocationLink[]
+    # (with an origin selection range) from textDocument/definition. Set from
+    # the client capabilities during Initialize.
+    PRIVATE definitionLinkSupport: Boolean
+    # snippetSupport records whether completion insert text may use LSP snippet
+    # syntax such as Array[$0]. Set from client capabilities at Initialize.
+    PRIVATE snippetSupport: Boolean
+    PUBLIC textDocumentCompletion(context: ?Glsp/Context, params: ?Protocol/CompletionParams): ?Go/Any
+        > handle the textDocument/completion request
+    PUBLIC textDocumentDefinition(context: ?Glsp/Context, params: ?Protocol/DefinitionParams): ?Go/Any
+        > handle the textDocument/definition request
+    # The CLI `lint` command uses the same engine
+    # This keeps the editor and the command line in agreement about what counts as a problem
+    # For a clean file, the function publishes an empty diagnostics array
+    # This clears any diagnostics the client is still showing
+    PRIVATE publishDiagnostics(context: ?Glsp/Context, uri: String)
+        > run the shared lint engine over the current fileset
+        > publish the diagnostics for uri
+    PUBLIC textDocumentDidOpen(context: ?Glsp/Context, params: ?Protocol/DidOpenTextDocumentParams): Boolean
+        > handle the textDocument/didOpen notification
+    PUBLIC textDocumentDidChange(context: ?Glsp/Context, params: ?Protocol/DidChangeTextDocumentParams): Boolean
+        > handle the textDocument/didChange notification
+    PRIVATE updateFile(context: ?Glsp/Context, uri: String, content: String): Boolean
+        > parse the given content
+        > cache the resulting AST
+        > rebuild the symbol table
+    # The client has given up ownership of the buffer
+    # The server releases the content, the AST and the cached tree-sitter tree
+    # Without this release, the three maps grow for every file ever opened
+    # The trees also keep holding C memory for the lifetime of the session
+    # Eviction alone would be wrong
+    # The closed file may still be an INCLUDE target of a file that is still open
+    # To handle this, the server re-resolves the includes of the remaining files afterwards
+    # This reloads the closed file from disk when needed
+    # Cross-file definition and hover keep working in the files the user is still editing
+    PUBLIC textDocumentDidClose(context: ?Glsp/Context, params: ?Protocol/DidCloseTextDocumentParams): Boolean
+        > handle the textDocument/didClose notification
+    PUBLIC textDocumentDidSave(context: ?Glsp/Context, params: ?Protocol/DidSaveTextDocumentParams): Boolean
+        > handle the textDocument/didSave notification
+    PUBLIC workspaceDidChangeWatchedFiles(context: ?Glsp/Context, params: ?Protocol/DidChangeWatchedFilesParams): Boolean
+        > handle the workspace/didChangeWatchedFiles notification
+    # Pattern extraction and globbing live in pkg/include, shared with the CLI linter
+    # This method owns only the LSP-specific recursion and Handler-backed storage
+    PRIVATE loadIncludedFiles(uri: String, content: String)
+        > parse INCLUDE directives in the given content
+        > load the matching files
+        > skip already-loaded files, cache the parse and recurse
+    PUBLIC textDocumentDocumentSymbol(context: ?Glsp/Context, params: ?Protocol/DocumentSymbolParams): ?Go/Any
+        > handle the textDocument/documentSymbol request
+    PUBLIC textDocumentHover(context: ?Glsp/Context, params: ?Protocol/HoverParams): ?Protocol/Hover
+        > handle the textDocument/hover request
+    PUBLIC initialize(context: ?Glsp/Context, params: ?Protocol/InitializeParams): ?Go/Any
+        > handle the LSP initialize request
+    PUBLIC initialized(context: ?Glsp/Context, params: ?Protocol/InitializedParams): Boolean
+        > handle the LSP initialized notification
+    PUBLIC shutdown(context: ?Glsp/Context): Boolean
+        > handle the LSP shutdown request
+    PUBLIC setTrace(context: ?Glsp/Context, params: ?Protocol/SetTraceParams): Boolean
+        > handle the $/setTrace notification
+    PUBLIC textDocumentReferences(context: ?Glsp/Context, params: ?Protocol/ReferenceParams): ?Array[Protocol/Location]
+        > handle the textDocument/references request
+    PUBLIC workspaceSymbol(context: ?Glsp/Context, params: ?Protocol/WorkspaceSymbolParams): ?Array[Protocol/SymbolInformation]
+        > handle the workspace/symbol request
+
+FUNCTION Lsp/isBuiltInType(word: String): Boolean
+    > check if a word is a built-in BHaus type

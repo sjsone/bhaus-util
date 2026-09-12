@@ -1,0 +1,21 @@
+VERSION 0.1
+
+FUNCTION Util/getWordAtPosition(content: String, line: Integer, col: Integer): String
+    > extract the word at a given line/column position
+    > include '/' in word characters for contextual paths like Domain/Entity/User
+    > return empty string if the position is out of bounds
+
+# Completion uses this to get the text the user has typed so far
+FUNCTION Util/getWordPrefixAtPosition(content: String, line: Integer, col: Integer): String
+    > extract the word prefix up to (but not including) col
+    > do not include '/'
+    > use it only for completion prefixes
+
+FUNCTION Util/isWordChar(c: UnsignedInteger): Boolean
+    > return true if the byte is valid in an identifier
+
+FUNCTION Util/uritoPath(uri: String): String
+    > convert a file:// URI to a filesystem path
+
+FUNCTION Util/pathToUri(path: String): String
+    > convert a filesystem path to a file:// URI

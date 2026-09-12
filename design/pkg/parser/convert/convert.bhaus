@@ -1,0 +1,146 @@
+VERSION 0.1
+INCLUDE ../../ast/ast.bhaus
+
+# Convert/ConnectionShorthandHintResult represents the multiple values returned by Go function connectionShorthandHint.
+EXTERN Convert/ConnectionShorthandHintResult
+
+# Go any may contain values of different concrete types.
+EXTERN Go/Any
+
+# Go type go-tree-sitter.Node is defined outside this design.
+EXTERN TreeSitter/Node
+
+# Go type go-tree-sitter.Point is defined outside this design.
+EXTERN TreeSitter/Point
+
+# Converter holds state during a single CST→AST conversion.
+CLASS Convert/Converter:
+    PRIVATE uri: String
+    # original source text
+    PRIVATE content: String
+    # source bytes for Utf8Text
+    PRIVATE src: Array[UnsignedInteger]
+    # byte offset of each line's start, for Pos.Offset
+    PRIVATE lineOff: Array[UnsignedInteger]
+    PRIVATE systemDecl(n: ?TreeSitter/Node): ?Ast/SystemDecl
+        > convert a SYSTEM declaration
+    PRIVATE containerDecl(n: ?TreeSitter/Node): ?Ast/ContainerDecl
+        > convert a CONTAINER declaration
+    PRIVATE componentDecl(n: ?TreeSitter/Node): ?Ast/ComponentDecl
+        > convert a COMPONENT declaration
+    PRIVATE connectionDecl(n: ?TreeSitter/Node): ?Ast/ConnectionDecl
+        > convert "CONNECTION A.B -> C.D"
+    PRIVATE connectionShorthand(n: ?TreeSitter/Node): ?Ast/ConnectionShorthand
+        > convert "CONNECTION => A.B" inside a system, container or component body
+    PRIVATE c4Path(n: ?TreeSitter/Node): ?Ast/C4Path
+        > convert a dot-separated C4 path ("MailSystem.MTA")
+    # The node text includes the surrounding quotes
+    # Its content cannot itself contain a quote, because the grammar defines it as /[^"]+/
+    # Trimming the quotes therefore yields the label
+    PRIVATE description(n: ?TreeSitter/Node): String
+        > extract the optional quoted label of a C4 declaration (for example, "SYSTEM MailSystem \"Mail Backend\":") from its c4_description node
+        > return "" when there is no description
+    PRIVATE buildLineOffsets()
+    PRIVATE pos(p: TreeSitter/Point): Ast/Pos
+        > convert a tree-sitter Point to ast.Pos
+    PRIVATE text(n: ?TreeSitter/Node): String
+        > extract source text for a node
+    PRIVATE spanOf(n: ?TreeSitter/Node): Ast/Base
+        > convert a node's range into an ast.Base
+    PRIVATE ident(n: ?TreeSitter/Node): ?Ast/Ident
+        > build an ast.Ident from an identifier node
+    # It produces the *ast.File for the document
+    # Top-level children are dispatched by kind to the individual declaration converters
+    # This captures them wherever they nest
+    PUBLIC file(root: ?TreeSitter/Node): ?Ast/File
+        > return the entry point for CST→AST conversion
+        > walk the root tree-sitter node
+        > collect comments and ERROR/MISSING nodes recursively over the whole tree
+    # collectSyntaxErrors recursively records ERROR and MISSING nodes as ast.SyntaxError entries, in source order (pre-order traversal)
+    PRIVATE collectSyntaxErrors(n: ?TreeSitter/Node, out: ?Array[Ast/SyntaxError])
+    # collectComments recursively records every "# ..." comment node in source order (pre-order traversal), regardless of nesting depth
+    # A comment may appear at the top level or nested inside a STRUCT/CLASS/PROTOCOL body or inside a C4 SYSTEM/CONTAINER/COMPONENT block
+    # collectComments gathers all of them into File.Comments
+    # Comment nodes have no comment descendants
+    # Recursion therefore stops at each one
+    PRIVATE collectComments(n: ?TreeSitter/Node, out: ?Array[?Ast/Comment])
+    PRIVATE versionDecl(n: ?TreeSitter/Node): ?Ast/VersionDecl
+        > convert "VERSION 0.1"
+    PRIVATE includeDecl(n: ?TreeSitter/Node): ?Ast/IncludeDecl
+        > convert "INCLUDE *.bhaus"
+    PRIVATE externDecl(n: ?TreeSitter/Node): ?Ast/ExternDecl
+        > convert "EXTERN Domain/ExternalType"
+    PRIVATE comment(n: ?TreeSitter/Node): ?Ast/Comment
+        > convert a "# ..." comment, storing the text without the "#"
+    PRIVATE functionalIntent(n: ?TreeSitter/Node): ?Ast/FunctionalIntent
+        > convert a "> ..." intent line, storing the text without the leading ">"
+    PRIVATE intents(n: ?TreeSitter/Node): Array[?Ast/FunctionalIntent]
+        > collect every functional_intent child of a member/function node, in source order
+    # The first contextual_name is the class name
+    # EXTENDS takes a single contextual_name
+    # IMPLEMENTS wraps a comma-separated implements_list
+    # The implements_list's children are contextual_name nodes
+    PRIVATE classDecl(n: ?TreeSitter/Node): ?Ast/ClassDecl
+        > convert a CLASS declaration
+    PRIVATE structDecl(n: ?TreeSitter/Node): ?Ast/StructDecl
+        > convert a STRUCT declaration
+    PRIVATE protocolDecl(n: ?TreeSitter/Node): ?Ast/ProtocolDecl
+        > convert a PROTOCOL declaration
+    PRIVATE functionDecl(n: ?TreeSitter/Node): ?Ast/FunctionDecl
+        > convert a top-level FUNCTION/FUNC declaration
+    # tree-sitter reports parse state 0 for these nodes
+    # The lookahead iterator therefore cannot narrow down an "expected" set
+    # The structural context (the error's first child and its parent) gives the reliable signal instead
+    PRIVATE syntaxError(n: ?TreeSitter/Node): Ast/SyntaxError
+        > convert an ERROR or MISSING node into an ast.SyntaxError with a human-readable message
+        > report the specific unexpected token or the missing token, plus the surrounding context
+        > do not dump the raw error text
+    # At the top level, no enclosing SYSTEM, CONTAINER or COMPONENT exists to supply the implicit source
+    # The grammar therefore recovers a connection_declaration with an empty leading c4_path
+    # A malformed nested shorthand parses as connection_shorthand instead
+    # This code never sees that case
+    PRIVATE connectionShorthandHint(n: ?TreeSitter/Node): Convert/ConnectionShorthandHintResult
+        > return the enclosing connection_declaration and an explanatory message
+        > do this when n is the missing identifier of a top-level shorthand CONNECTION (=> target)
+        > return (nil, "") otherwise
+    # This is a token that tree-sitter expected but did not find (for example, the ":" that closes a CLASS header)
+    # The node has zero width at the insertion point
+    # A domain-specific hint replaces the generic message when the missing token is the empty source path of a top-level CONNECTION shorthand
+    PRIVATE missingError(n: ?TreeSitter/Node): Ast/SyntaxError
+        > handle a MISSING node
+    # This is input that tree-sitter could not fit into the grammar
+    # The offending construct is the error's first child
+    # The span points at that token
+    # This keeps the squiggle precise instead of covering the whole error region
+    # That region can span multiple lines
+    PRIVATE unexpectedError(n: ?TreeSitter/Node): Ast/SyntaxError
+        > handle an ERROR node
+    PRIVATE classMember(n: ?TreeSitter/Node): Ast/ClassMember
+        > convert a class_member node into a ClassMember
+    PRIVATE structMember(n: ?TreeSitter/Node): Ast/StructMember
+        > convert a struct_member node into a StructMember
+    PRIVATE protocolMember(n: ?TreeSitter/Node): Ast/ProtocolMember
+        > convert a protocol_member node into a ProtocolMember
+    # The presence of a "(" child distinguishes the two
+    # allowOverride controls whether buildMember honors the OVERRIDE keyword
+    # Only CLASS members allow OVERRIDE
+    PRIVATE buildMember(n: ?TreeSitter/Node, allowOverride: Boolean): Go/Any
+        > convert a member node into a *ast.PropertyMember or a *ast.MethodMember
+        > return nil if the member is malformed beyond recovery
+    # A parameter node is either an unnamed type ("Request") or a named parameter ("name: Type")
+    PRIVATE parameter(n: ?TreeSitter/Node): ?Ast/Parameter
+        > convert a parameter node
+        > return nil if the type is missing
+    PRIVATE qualifiedName(n: ?TreeSitter/Node): ?Ast/QualifiedName
+        > convert a contextual_name node (identifier or path) into a slash-separated ast.QualifiedName
+    PRIVATE typeRef(n: ?TreeSitter/Node): Ast/TypeRef
+        > unwrap a "type" wrapper node and dispatch to typeRefInner
+    PRIVATE typeRefInner(n: ?TreeSitter/Node): Ast/TypeRef
+        > convert the concrete type node inside a "type" wrapper
+    # The grammar's /\d+/ pattern guarantees valid digits
+    # A parse error therefore cannot happen for a well-formed node
+    PRIVATE bitWidth(n: ?TreeSitter/Node): ?Ast/BitWidth
+        > convert a "bit_width" node (a bare integer literal) into an ast.BitWidth
+
+FUNCTION Convert/new(uri: String, content: String, src: Array[UnsignedInteger]): ?Convert/Converter
+    > create a Converter for one document

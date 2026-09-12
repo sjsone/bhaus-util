@@ -1,0 +1,4 @@
+VERSION 0.1
+
+FUNCTION Version/string(): String
+    > return a one-line build identifier suitable for bug report

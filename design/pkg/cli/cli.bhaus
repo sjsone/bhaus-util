@@ -1,0 +1,8 @@
+VERSION 0.1
+
+# args must start with the program name (i.e
+# os.Args)
+# main should pass the result straight to os.Exit
+FUNCTION Cli/run(args: Array[String]): Integer
+    > dispatch args to a subcommand
+    > return the process exit code

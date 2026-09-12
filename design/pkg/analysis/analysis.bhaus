@@ -1,0 +1,142 @@
+VERSION 0.1
+INCLUDE ../ast/ast.bhaus
+
+# Analysis/BuildSymbolTableArgumentMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Analysis/BuildSymbolTableArgumentMapEntry
+
+# Analysis/CollectReferencesArgumentMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Analysis/CollectReferencesArgumentMapEntry
+
+# Analysis/DefinitionSitesAtResult represents the multiple values returned by Go function DefinitionSitesAt.
+EXTERN Analysis/DefinitionSitesAtResult
+
+# Analysis/HoverInfoResult represents the multiple values returned by Go function HoverInfo.
+EXTERN Analysis/HoverInfoResult
+
+# Analysis/HoverSymbolResult represents the multiple values returned by Go function HoverSymbol.
+EXTERN Analysis/HoverSymbolResult
+
+# Go enum Kind has values: class, struct, protocol, function, method, property, system, container, component, connection, extern, version.
+EXTERN Analysis/Kind
+
+# Analysis/LookupC4Result represents the multiple values returned by Go function LookupC4.
+EXTERN Analysis/LookupC4Result
+
+# Analysis/LookupFullResult represents the multiple values returned by Go function LookupFull.
+EXTERN Analysis/LookupFullResult
+
+# Go enum RefKind has values: refType, refExtends, refImplements, refExtern, refC4Source, refC4Target, refC4Shorthand.
+EXTERN Analysis/RefKind
+
+# Analysis/ReferenceAtResult represents the multiple values returned by Go function ReferenceAt.
+EXTERN Analysis/ReferenceAtResult
+
+# Analysis/SymbolTablebyC4MapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Analysis/SymbolTablebyC4MapEntry
+
+# Analysis/SymbolTablebyFullMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Analysis/SymbolTablebyFullMapEntry
+
+# Analysis/SymbolTablebySimpleMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Analysis/SymbolTablebySimpleMapEntry
+
+# Analysis/SymbolTablebyURIMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Analysis/SymbolTablebyURIMapEntry
+
+# Symbol is a declared symbol in the workspace.
+STRUCT Analysis/Symbol:
+    PUBLIC kind: Analysis/Kind
+    PUBLIC uri: String
+    # simple name
+    PUBLIC name: String
+    # e.g. "Domain/Entity/User", "MailSystem.MTA"
+    PUBLIC fullName: String
+    # span of the declared name
+    PUBLIC span: Ast/Span
+    # pointer to the declaring AST node
+    PUBLIC decl: Ast/Node
+
+# Reference is a resolved usage of a symbol at a specific source location.
+STRUCT Analysis/Reference:
+    PUBLIC uri: String
+    # exact span of the reference text
+    PUBLIC span: Ast/Span
+    PUBLIC kind: Analysis/RefKind
+    # resolved target; nil = unresolved
+    PUBLIC sym: ?Analysis/Symbol
+    # the AST node that IS the reference
+    PUBLIC site: Ast/Node
+
+# SymbolTable is a flat, immutable index of all declared symbols.
+CLASS Analysis/SymbolTable:
+    PRIVATE bySimple: Array[Analysis/SymbolTablebySimpleMapEntry]
+    PRIVATE byFull: Array[Analysis/SymbolTablebyFullMapEntry]
+    PRIVATE byC4: Array[Analysis/SymbolTablebyC4MapEntry]
+    PRIVATE byUri: Array[Analysis/SymbolTablebyURIMapEntry]
+    # Full name match first, then simple
+    PUBLIC lookup(name: String): Array[Analysis/Symbol]
+        > return symbols matching name
+    PUBLIC lookupSimple(name: String): Array[Analysis/Symbol]
+        > return all symbols with the given simple name
+    # byFull is keyed by full name, so it collapses duplicate declarations (last write wins)
+    PUBLIC lookupFull(fullName: String): Analysis/LookupFullResult
+        > return the symbol with the exact full name, if any
+        > use LookupAllFull to detect duplicates
+    # Unlike LookupFull, it does not collapse duplicates
+    # A result with len > 1 means the name has more than one declaration
+    PUBLIC lookupAllFull(fullName: String): Array[Analysis/Symbol]
+        > return every symbol declared with the exact full name, across all files, in declaration order
+    PUBLIC lookupC4(path: String): Analysis/LookupC4Result
+        > return the symbol for a C4 path, if any
+    PUBLIC symbolsForUri(uri: String): Array[Analysis/Symbol]
+        > return all symbols declared in a specific file
+    PUBLIC all(): Array[Analysis/Symbol]
+        > return every symbol in the table, in declaration order
+    PUBLIC search(query: String): Array[Analysis/Symbol]
+        > return symbols whose name or full name contain query (case-insensitive substring)
+
+# This is the contiguous block of standalone "# ..." comment lines directly above the symbol's declaration, with no blank line between the block and the declaration
+# The returned text lists the comments in source order, joined by newlines
+# Each comment already has its "#" and surrounding whitespace stripped, in ast.Comment.Text
+# A trailing comment that shares its line with code (e.g
+# "PUBLIC id: Integer # note") is never a doc comment
+# Only lines whose first non-whitespace character is "#" qualify
+# source is the full text of the file that declares sym (sym.URI); file is its parsed AST
+# Both must describe the same document revision
+FUNCTION Analysis/docComment(file: ?Ast/File, source: String, sym: Analysis/Symbol): String
+    > return the doc comment for a symbol
+    > return "" when the symbol have no doc comment
+
+FUNCTION Analysis/referenceAt(file: ?Ast/File, uri: String, line: UnsignedInteger, column: UnsignedInteger, table: ?Analysis/SymbolTable): Analysis/ReferenceAtResult
+    > return the resolved reference at a cursor position, if any
+
+# This span covers the whole qualified name (e.g
+# "Base/Bla")
+# It suits use as a LocationLink origin, so the editor highlights the entire name rather than a single token
+FUNCTION Analysis/definitionSitesAt(file: ?Ast/File, uri: String, line: UnsignedInteger, column: UnsignedInteger, table: ?Analysis/SymbolTable): Analysis/DefinitionSitesAtResult
+    > return the definition target symbol(s) at the cursor, together with the source span of the name under the cursor
+
+FUNCTION Analysis/definitionsAt(file: ?Ast/File, uri: String, line: UnsignedInteger, column: UnsignedInteger, table: ?Analysis/SymbolTable): Array[Analysis/Symbol]
+    > return the symbol(s) the cursor position refers to
+
+FUNCTION Analysis/hoverSymbol(file: ?Ast/File, uri: String, line: UnsignedInteger, column: UnsignedInteger, table: ?Analysis/SymbolTable): Analysis/HoverSymbolResult
+    > return the symbol the cursor position refers to
+
+# This span is the reference site (e.g
+# an entire "Base/Bla" type reference) or the declaration name
+# It lets the hover highlight the whole qualified name, rather than just the token beneath the cursor
+FUNCTION Analysis/hoverInfo(file: ?Ast/File, uri: String, line: UnsignedInteger, column: UnsignedInteger, table: ?Analysis/SymbolTable): Analysis/HoverInfoResult
+    > return the symbol at the cursor, together with the source span of the name under the cursor
+
+FUNCTION Analysis/collectReferences(files: Array[Analysis/CollectReferencesArgumentMapEntry], table: ?Analysis/SymbolTable): Array[Analysis/Reference]
+    > perform a full workspace reference walk
+    > collect every type usage, extends/implements/extern reference and C4 connection reference
+    > resolve each one against the symbol table
+
+FUNCTION Analysis/referencesTo(sym: Analysis/Symbol, refs: Array[Analysis/Reference]): Array[Analysis/Reference]
+    > return all references to sym
+    > match references by declaration pointer identity
+    > exclude definition sites
+
+FUNCTION Analysis/buildSymbolTable(files: Array[Analysis/BuildSymbolTableArgumentMapEntry]): ?Analysis/SymbolTable
+    > construct a SymbolTable from parsed AST files

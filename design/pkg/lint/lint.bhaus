@@ -1,0 +1,44 @@
+VERSION 0.1
+INCLUDE ../ast/ast.bhaus
+
+# Lint/CheckArgumentMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Lint/CheckArgumentMapEntry
+
+# Lint/LoadResult represents the multiple values returned by Go function Load.
+EXTERN Lint/LoadResult
+
+# Lint/LoadResultMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Lint/LoadResultMapEntry
+
+# Go enum Severity has values: error, warning.
+EXTERN Lint/Severity
+
+# Diagnostic is a single problem found in a document. Span is 0-based; this
+# matches the rest of the AST. Consumers convert it for display.
+STRUCT Lint/Diagnostic:
+    PUBLIC uri: String
+    PUBLIC span: Ast/Span
+    PUBLIC severity: Lint/Severity
+    # stable id: "syntax", "unresolved-ref", "duplicate-decl", "naming", "structure", "unknown-type", "intent-count"
+    PUBLIC rule: String
+    PUBLIC message: String
+
+# References resolve against the entire fileset, so a type declared in an included file still resolves
+# If targetURI is not present in files, Check returns nil
+FUNCTION Lint/check(files: Array[Lint/CheckArgumentMapEntry], targetUri: String): Array[Lint/Diagnostic]
+    > run every rule over files
+    > return the diagnostics anchored in targetURI, sorted by (line, column)
+    > report only problems located in targetURI; included files serve as context, not as targets
+
+# Consumers use it to decide process exit codes
+FUNCTION Lint/hasError(diags: Array[Lint/Diagnostic]): Boolean
+    > report whether any diagnostic is error-severity
+
+# Load reads and parses rootPath together with every file it pulls in through INCLUDE
+# Pass both to Check
+# Load treats included files as best-effort
+# If it cannot read or parse an included file, it skips that file rather than failing the whole load, because only the root file gets linted
+FUNCTION Lint/load(rootPath: String): Lint/LoadResult
+    > resolve each INCLUDE recursively, relative to that file's own directory
+    > return the parsed fileset keyed by URI, plus the root file's URI
+    > return an error only when it cannot read or parse the root file itself

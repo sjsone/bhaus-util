@@ -1,0 +1,143 @@
+VERSION 0.1
+INCLUDE ../ast/ast.bhaus
+
+# Go type io.Writer is defined outside this design.
+EXTERN Io/Writer
+
+# Go type T is referenced but not defined in the imported source.
+EXTERN Scaffold/T
+
+# Scaffold/TypeMapBits represents an anonymous Go type with no direct BHaus representation.
+EXTERN Scaffold/TypeMapBits
+
+# Scaffold/TypeMapSimpleMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Scaffold/TypeMapSimpleMapEntry
+
+# GeneratedFile is one output file: a relative path and its content. Single-file
+# languages (Go, TypeScript) return one GeneratedFile. PSR-4 PHP returns one per
+# declaration.
+STRUCT Scaffold/GeneratedFile:
+    # relative, e.g. "Controller/UserController.php" or "scaffold.go"
+    PUBLIC path: String
+    PUBLIC content: String
+
+# TypeMap describes how to render BHaus types for one target language. Simple maps
+# built-in type names to their target spelling. Unknown names pass through unchanged.
+# The format strings shape the compound types. Render applies each one recursively:
+# Array    one %s   e.g. "[]%s"      (verb-less "array" drops the element)
+# Optional one %s   e.g. "*%s"
+# Union    two %s   e.g. "%s | %s"   (verb-less "any" drops both operands)
+# Named    one %s   e.g. "%s"        (rendered from the type's simple name)
+# A verb-less format string (no "%") returns literally. This lets a language without
+# a given construct collapse it (Go has no unions; PHP has no generic arrays).
+# Bits<N> is a bit width, not a nested type. It does not fit the %s-substitution
+# shape, so it renders through the Bits function instead. That function receives N
+# and picks the target spelling. For example, Go picks uint8/uint16/uint32/uint64 by
+# width. Languages without sized integers can ignore N and return a constant type.
+CLASS Scaffold/TypeMap:
+    PUBLIC simple: Array[Scaffold/TypeMapSimpleMapEntry]
+    PUBLIC array: String
+    PUBLIC optional: String
+    PUBLIC union: String
+    PUBLIC named: String
+    PUBLIC bits: Scaffold/TypeMapBits
+    # A nil TypeRef renders as ""
+    PUBLIC render(t: Ast/TypeRef): String
+        > turn a TypeRef into its target-language spelling, recursing through nested array/optional/union nodes
+
+# ClassView is the template data for a CLASS (or STRUCT rendered as a class).
+STRUCT Scaffold/ClassView:
+    PUBLIC name: String
+    PUBLIC extends: String
+    PUBLIC implements: Array[String]
+    PUBLIC properties: Array[Scaffold/PropertyView]
+    PUBLIC methods: Array[Scaffold/MethodView]
+
+# InterfaceView is the template data for a PROTOCOL (or STRUCT rendered as an
+# interface).
+STRUCT Scaffold/InterfaceView:
+    PUBLIC name: String
+    PUBLIC properties: Array[Scaffold/PropertyView]
+    PUBLIC methods: Array[Scaffold/MethodView]
+
+# FunctionView is the template data for a top-level FUNCTION.
+STRUCT Scaffold/FunctionView:
+    PUBLIC name: String
+    # pre-joined parameter list
+    PUBLIC params: String
+    PUBLIC paramList: Array[Scaffold/ParamView]
+    PUBLIC returnType: String
+    PUBLIC intents: Array[String]
+
+# MethodView is the template data for a method member.
+STRUCT Scaffold/MethodView:
+    PUBLIC name: String
+    PUBLIC visibility: String
+    # pre-joined parameter list
+    PUBLIC params: String
+    PUBLIC paramList: Array[Scaffold/ParamView]
+    PUBLIC returnType: String
+    PUBLIC intents: Array[String]
+
+# PropertyView is the template data for a property member.
+STRUCT Scaffold/PropertyView:
+    PUBLIC name: String
+    PUBLIC visibility: String
+    PUBLIC type: String
+
+# ParamView is one rendered parameter (name + target type).
+STRUCT Scaffold/ParamView:
+    PUBLIC name: String
+    PUBLIC type: String
+
+# Scaffolder renders a set of declarations as one target language's source files.
+PROTOCOL Scaffold/Scaffolder:
+    PUBLIC language(): String
+        > return the lookup key for this scaffolder ("go", "typescript", "php")
+    PUBLIC scaffold(decls: Array[Ast/Decl]): ?Array[Scaffold/GeneratedFile]
+        > return rough target-language files for decls
+
+# Anonymous parameters are common in PROTOCOL method signatures
+FUNCTION Scaffold/paramName(p: ?Ast/Parameter, index: Integer): String
+    > return a parameters name or a positional fallback for anonymous parameters
+
+# PropertyMember and MethodMember implement all three member interfaces
+# The concrete nodes carry over unchanged
+# Only the static element type differs
+FUNCTION Scaffold/members(ms: Array[Scaffold/T]): Array[Ast/ClassMember]
+    > normalize a CLASS/STRUCT/PROTOCOL member slice into []ast.ClassMember
+
+# Callers use it to discover cross-namespace type references (for example for PHP `use` statements)
+FUNCTION Scaffold/namedTypesIn(t: Ast/TypeRef): Array[?Ast/QualifiedName]
+    > return every NamedType's qualified name reachable in t
+    > recurse through Array/Optional/Union wrappers
+
+FUNCTION Scaffold/intents(ins: Array[?Ast/FunctionalIntent]): Array[String]
+    > extract the plain text of each functional intent in source order
+
+FUNCTION Scaffold/writeIntents(w: Io/Writer, indent: String, prefix: String, ins: Array[String])
+    > write each intent as a comment line: indent + prefix + text
+
+FUNCTION Scaffold/visLower(v: Ast/Visibility): String
+    > render a visibility as its lowercase keyword
+
+# A missing directory yields no scaffolders and no error, so an absent template dir is not fatal
+FUNCTION Scaffold/loadDir(dir: String): ?Array[Scaffold/Scaffolder]
+    > load every *.yaml / *.yml definition in dir
+
+# Compiled-in languages call this from init()
+# The CLI calls it for each loaded YAML definition
+FUNCTION Scaffold/register(s: Scaffold/Scaffolder)
+    > add a scaffolder to the default registry
+
+FUNCTION Scaffold/get(lang: String): ?Scaffold/Scaffolder
+    > resolve a language name to its scaffolder or return an error listing what is available
+
+FUNCTION Scaffold/available(): Array[String]
+    > return the sorted list of registered language names
+
+# Structural declarations match on their slash-qualified name ("Domain/User")
+# C4 declarations match on their simple name
+# An empty name returns decls unchanged
+FUNCTION Scaffold/filterByName(decls: Array[Ast/Decl], name: String): Array[Ast/Decl]
+    > return the declarations whose declared name match name exactly

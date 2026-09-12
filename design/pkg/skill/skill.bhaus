@@ -1,0 +1,18 @@
+VERSION 0.1
+
+# Go type fs.FS is defined outside this design.
+EXTERN Fs/FS
+
+STRUCT Skill/Skill:
+    PUBLIC name: String
+    # path of the skills root directory within fs
+    PUBLIC skillFsPath: String
+    # paths of every file within the skill dir (SKILL.md, references/*, etc...)
+    PUBLIC files: Array[String]
+    PRIVATE fs: Fs/FS
+
+# Existing files are overwritten
+FUNCTION Skill/installSkill(skillToInstall: ?Skill/Skill, targetDirectoryPath: String): Boolean
+    > copy every file of skillToInstall into <targetDirectoryPath>/<skill name>
+
+FUNCTION Skill/getAvailableSkills(): Array[?Skill/Skill]

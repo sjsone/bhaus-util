@@ -1,0 +1,12 @@
+VERSION 0.1
+
+# It globs patterns relative to the document's own directory
+# The returned slice has no duplicates and keeps first-seen order
+FUNCTION Include/match(fileUri: String, content: String): Array[String]
+    > return the absolute filesystem paths of the files that the document at fileURI directly include
+    > do not filter out the document's own path; callers already dedupe by URI
+
+# If a wildcard pattern lacks a .bhaus extension, Patterns appends one
+# This makes "INCLUDE types/*" resolve the same as "INCLUDE types/*.bhaus"
+FUNCTION Include/patterns(content: String): Array[String]
+    > extract the glob patterns from the INCLUDE directives in content

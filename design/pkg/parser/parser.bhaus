@@ -1,0 +1,34 @@
+VERSION 0.1
+INCLUDE ../ast/ast.bhaus
+
+# Parser/CachetreesMapEntry represents entries of a Go map, which BHaus does not model directly.
+EXTERN Parser/CachetreesMapEntry
+
+# Go type go-tree-sitter.Parser is defined outside this design.
+EXTERN TreeSitter/Parser
+
+# Cache owns tree-sitter parser instances. It also owns the most recent
+# syntax tree per document. Cache keeps the old tree only to call Close() on
+# it, either at the next parse or on Remove. The LSP handler never touches
+# tree-sitter types directly. All mutations happen from document-sync
+# handlers (single goroutine).
+CLASS Parser/Cache:
+    PRIVATE trees: Array[Parser/CachetreesMapEntry]
+    PRIVATE parser: ?TreeSitter/Parser
+    # Parse deliberately does not feed the previous syntax tree to the incremental parser
+    # Under TextDocumentSyncKindFull, the client resends the whole document with no edit ranges
+    # Tree-sitter incremental parsing only works if the old tree first receives every edit through Tree.Edit
+    # An un-edited old tree makes tree-sitter reuse subtrees at their stale positions
+    # After any edit, the AST spans then drift out of sync with the text
+    # Position-based features (definition, hover) then silently stop resolving
+    # A full reparse is both correct and cheap for documents this size
+    PUBLIC parse(uri: String, content: String): ?Ast/File
+        > parse content as a BHaus document from scratch
+        > return a freshly built *ast.File
+    PUBLIC remove(uri: String)
+        > drop the cached tree for uri (file deleted/closed)
+    PUBLIC close()
+        > release all cached trees and the parser
+
+FUNCTION Parser/parse(uri: String, content: String): ?Ast/File
+    > return a one-shot parse for CLI usage (no caching)
