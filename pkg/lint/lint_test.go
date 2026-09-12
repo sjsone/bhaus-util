@@ -164,9 +164,9 @@ func TestFunctionalIntentCount(t *testing.T) {
 		wantDiag     bool
 	}{
 		{name: "below threshold", count: 4},
-		{name: "a lot", count: 5, wantSeverity: Warning, wantMessage: "a lot of functional intents (5)", wantAdvice: "function is too large; move some intents into one or more additional functions", wantLine: 6, wantDiag: true},
-		{name: "below error threshold", count: 9, wantSeverity: Warning, wantMessage: "a lot of functional intents (9)", wantAdvice: "function is too large; move some intents into one or more additional functions", wantLine: 6, wantDiag: true},
-		{name: "too many", count: 10, wantSeverity: Error, wantMessage: "too many functional intents (10)", wantAdvice: "function is too large; move some intents into one or more additional functions", wantLine: 11, wantDiag: true},
+		{name: "a lot", count: 5, wantSeverity: Warning, wantMessage: "a lot of functional intents (5)", wantAdvice: "function is too large.\nMove some intents into one or more additional functions", wantLine: 1, wantDiag: true},
+		{name: "below error threshold", count: 9, wantSeverity: Warning, wantMessage: "a lot of functional intents (9)", wantAdvice: "function is too large.\nMove some intents into one or more additional functions", wantLine: 1, wantDiag: true},
+		{name: "too many", count: 10, wantSeverity: Error, wantMessage: "too many functional intents (10)", wantAdvice: "function is too large.\nMove some intents into one or more additional functions", wantLine: 1, wantDiag: true},
 	}
 
 	for _, tt := range tests {
@@ -187,13 +187,13 @@ func TestFunctionalIntentCount(t *testing.T) {
 				t.Errorf("severity = %v, want %v", d.Severity, tt.wantSeverity)
 			}
 			if !strings.Contains(d.Message, tt.wantMessage) {
-				t.Errorf("message = %q, want it to contain %q", d.Message, tt.wantMessage)
+				t.Errorf("message = '%q' >> want it to contain '%q'", d.Message, tt.wantMessage)
 			}
 			if !strings.Contains(d.Message, tt.wantAdvice) {
-				t.Errorf("message = %q, want it to contain advice %q", d.Message, tt.wantAdvice)
+				t.Errorf("message = '%q' >> want it to contain advice '%q'", d.Message, tt.wantAdvice)
 			}
 			if d.Span.Start.Line != tt.wantLine {
-				t.Errorf("diagnostic line = %d, want %d", d.Span.Start.Line, tt.wantLine)
+				t.Errorf("diagnostic line = %d >> want %d", d.Span.Start.Line, tt.wantLine)
 			}
 		})
 	}
@@ -210,7 +210,7 @@ func TestFunctionalIntentCountChecksMethods(t *testing.T) {
 		"        > do step five\n"
 	d, ok := firstOfRule(checkSrc(t, src), "intent-count")
 	if !ok || d.Severity != Warning || !strings.Contains(d.Message, `method "work"`) ||
-		!strings.Contains(d.Message, "method is too large; move some intents into one or more additional methods") {
+		!strings.Contains(d.Message, "method is too large.\nMove some intents into one or more additional methods") {
 		t.Fatalf("expected method intent-count warning, got %+v (ok=%v)", d, ok)
 	}
 }
