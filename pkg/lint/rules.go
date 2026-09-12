@@ -261,23 +261,21 @@ func ruleUnknownType(c *ctx) []Diagnostic {
 // functional intents to become difficult to read as a single contract.
 func ruleIntentCount(c *ctx) []Diagnostic {
 	var out []Diagnostic
-	check := func(kind, name string, intents []*ast.FunctionalIntent) {
+	check := func(kind, name string, intents []*ast.FunctionalIntent, span ast.Span) {
 		count := len(intents)
 		if count < manyIntentsThreshold {
 			return
 		}
 
 		severity := Warning
-		threshold := manyIntentsThreshold
-		message := fmt.Sprintf("%s %q has a lot of functional intents (%d), which may indicate the %s is too large; move some intents into one or more additional %ss", kind, name, count, kind, kind)
+		message := fmt.Sprintf("%s %q has a lot of functional intents (%d), which may indicate the %s is too large.\nMove some intents into one or more additional %ss", kind, name, count, kind, kind)
 		if count >= tooManyIntentsThreshold {
 			severity = Error
-			threshold = tooManyIntentsThreshold
-			message = fmt.Sprintf("%s %q has too many functional intents (%d), indicating the %s is too large; move some intents into one or more additional %ss", kind, name, count, kind, kind)
+			message = fmt.Sprintf("%s %q has too many functional intents (%d), indicating the %s is too large.\nMove some intents into one or more additional %ss", kind, name, count, kind, kind)
 		}
 
 		out = append(out, Diagnostic{
-			URI: c.uri, Span: ast.SpanOf(intents[threshold-1]), Severity: severity,
+			URI: c.uri, Span: span, Severity: severity,
 			Rule: "intent-count", Message: message,
 		})
 	}
@@ -285,9 +283,9 @@ func ruleIntentCount(c *ctx) []Diagnostic {
 	ast.Inspect(c.file, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FunctionDecl:
-			check("function", n.Name.String(), n.Intents)
+			check("function", n.Name.String(), n.Intents, n.Span())
 		case *ast.MethodMember:
-			check("method", n.Name.Name, n.Intents)
+			check("method", n.Name.Name, n.Intents, n.Span())
 		}
 		return true
 	})
