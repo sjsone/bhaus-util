@@ -740,9 +740,12 @@ func combinedDocumentation(doc *goast.CommentGroup, body *goast.BlockStmt, group
 
 	combined := make([]string, 0, 3)
 	seen := make(map[string]bool)
-	add := func(values []string) {
+	add := func(values []string, normalize bool) {
 		for _, value := range values {
-			intent := imperativeIntent(value, subject, returns)
+			intent := strings.TrimSpace(value)
+			if normalize {
+				intent = imperativeIntent(value, subject, returns)
+			}
 			key := strings.ToLower(strings.TrimSpace(intent))
 			if intent == "" || seen[key] || len(combined) == 3 {
 				continue
@@ -751,8 +754,8 @@ func combinedDocumentation(doc *goast.CommentGroup, body *goast.BlockStmt, group
 			combined = append(combined, intent)
 		}
 	}
-	add(explicit)
-	add(derived)
+	add(explicit, true)
+	add(derived, false)
 	return goDocumentation{intents: combined, comments: comments}
 }
 
@@ -857,15 +860,17 @@ func normalizeImperativeIntent(text, subject string, returns, requireVerb bool) 
 		"adds": "add", "appends": "append", "applies": "apply", "builds": "build", "caches": "cache",
 		"calculates": "calculate", "checks": "check", "collects": "collect", "constructs": "construct",
 		"contains": "contain", "converts": "convert", "copies": "copy", "creates": "create", "dispatches": "dispatch",
-		"does": "do", "drops": "drop", "errors": "return an error", "excludes": "exclude", "extracts": "extract", "filters": "filter",
+		"decrements": "decrement",
+		"does":       "do", "drops": "drop", "errors": "return an error", "excludes": "exclude", "extracts": "extract", "filters": "filter",
 		"finds": "find", "forces": "force", "handles": "handle", "has": "have",
-		"includes": "include", "keeps": "keep", "lists": "list", "loads": "load", "maps": "map",
+		"increments": "increment",
+		"includes":   "include", "keeps": "keep", "lists": "list", "loads": "load", "maps": "map",
 		"matches": "match", "normalizes": "normalize", "parses": "parse", "performs": "perform",
 		"prints": "print", "publishes": "publish", "rebuilds": "rebuild", "registers": "register",
 		"releases": "release", "removes": "remove", "renders": "render", "reports": "report",
 		"recurses": "recurse", "resolves": "resolve", "returns": "return", "runs": "run", "skips": "skip",
 		"splits": "split", "starts": "start", "traverses": "traverse", "turns": "turn", "calls": "call",
-		"unwraps": "unwrap", "validates": "validate", "walks": "walk", "writes": "write",
+		"toggles": "toggle", "unwraps": "unwrap", "validates": "validate", "walks": "walk", "writes": "write",
 	}
 	recognized := false
 	if word == "is" && returns {
@@ -879,13 +884,15 @@ func normalizeImperativeIntent(text, subject string, returns, requireVerb bool) 
 			"add": true, "apply": true, "build": true, "cache": true, "calculate": true,
 			"check": true, "collect": true, "construct": true, "convert": true, "copy": true,
 			"create": true, "dispatch": true, "do": true, "drop": true, "extract": true,
-			"filter": true, "find": true, "force": true, "handle": true, "keep": true,
-			"list": true, "load": true, "map": true, "match": true, "normalize": true,
+			"decrement": true,
+			"filter":    true, "find": true, "force": true, "handle": true, "keep": true,
+			"increment": true,
+			"list":      true, "load": true, "map": true, "match": true, "normalize": true,
 			"parse": true, "perform": true, "persist": true, "print": true, "publish": true,
 			"read": true, "rebuild": true, "recurse": true, "register": true, "reject": true,
 			"release": true, "remove": true, "render": true, "report": true, "require": true,
 			"resolve": true, "return": true, "run": true, "skip": true, "split": true,
-			"start": true, "sum": true, "traverse": true, "turn": true, "unwrap": true,
+			"start": true, "sum": true, "toggle": true, "traverse": true, "turn": true, "unwrap": true,
 			"use": true, "validate": true, "walk": true, "write": true,
 		}
 		recognized = imperatives[word]
@@ -902,6 +909,10 @@ func normalizeImperativeIntent(text, subject string, returns, requireVerb bool) 
 func normalizeFollowingVerbs(text string, verbs map[string]string) string {
 	words := strings.Fields(text)
 	for i := 1; i < len(words); i++ {
+		previous := strings.Trim(strings.ToLower(words[i-1]), ",.;:!?()[]{}\"'`")
+		if previous != "and" && previous != "or" && previous != "then" {
+			continue
+		}
 		prefixLen := len(words[i]) - len(strings.TrimLeft(words[i], "([{\"'`"))
 		suffixLen := len(words[i]) - len(strings.TrimRight(words[i], ",.;:!?)]}\"'`"))
 		end := len(words[i]) - suffixLen

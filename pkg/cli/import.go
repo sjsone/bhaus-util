@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/sjsone/bhaus-util/pkg/importer"
-	_ "github.com/sjsone/bhaus-util/pkg/importer/language" // registers the Go importer
+	_ "github.com/sjsone/bhaus-util/pkg/importer/language" // registers built-in importers
 )
 
 // handleImport reads source files and emits BHaus design documents. Flags must
@@ -95,15 +95,16 @@ func importUsage(w io.Writer) {
 Usage:
   bhaus-util import <language> [flags] <path>...
 
-Reads source files in the chosen language and emits one .bhaus design document
-per source package. Directories are searched recursively. Tests, generated Go
-files, vendor directories and hidden directories are skipped. Packages with no
-importable declarations are also skipped and reported on stderr.
+Reads source files in the chosen language and emits .bhaus design documents.
+Go output is grouped by package; Swift output mirrors source files and links
+cross-file types with INCLUDE. Directories are searched recursively. Tests,
+generated source, vendor directories and hidden directories are skipped. Empty
+outputs are also skipped and reported on stderr.
 
-Go function and method documentation is converted to imperative functional
-intents. Explicit // TODO:, // > and // Intent: contracts are preserved and
-combined with non-duplicate behavior from doc comments. Explanatory text that
-is not a behavioral command remains a BHaus # comment.
+Go and Swift function and method documentation is converted to imperative
+functional intents. Explicit // TODO:, // > and // Intent: contracts are
+preserved and combined with non-duplicate behavior from doc comments.
+Explanatory text that is not a behavioral command remains a BHaus # comment.
 
 Arguments:
   <language>   Source language. One of: %v
@@ -111,7 +112,7 @@ Arguments:
 
 Flags (MUST come before the source paths):
   --out-dir <dir>   Write design files under this directory, preserving the
-                    source package tree. Default: stream to stdout.
+                    source tree. Default: stream to stdout.
 
 Examples:
   # Print a BHaus design for the current Go package
@@ -119,6 +120,9 @@ Examples:
 
   # Import every Go package into a mirrored design tree
   bhaus-util import go --out-dir design ./cmd ./pkg
+
+  # Import a Swift package, including SwiftUI views
+  bhaus-util import swift --out-dir design ./Sources
 `, importer.Available())
 }
 

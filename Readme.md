@@ -124,9 +124,10 @@ You can add more with YAML definitions in the template directory.
 ### Import
 
 The `import` command extracts design declarations from existing source code.
-It writes one `.bhaus` document per source package, preserving the source
-directory structure when `--out-dir` is used. Without `--out-dir`, it streams
-the generated design to stdout.
+It writes `.bhaus` documents at the source language's natural unit (a Go
+package or Swift source file), preserving the source directory structure when
+`--out-dir` is used. Without `--out-dir`, it streams the generated design to
+stdout.
 
 ```bash
 # Print a design for one Go package
@@ -134,23 +135,29 @@ the generated design to stdout.
 
 # Import several package trees into ./design
 ./bin/bhaus-util import go --out-dir ./design ./cmd ./pkg
+
+# Import Swift and SwiftUI source files
+./bin/bhaus-util import swift --out-dir ./design ./Sources
 ```
 
-Go is the first built-in import language. The importer uses Go's syntax tree,
-skips tests and generated files, maps structs, interfaces, functions, methods
-and types, and adds `EXTERN` and `INCLUDE` declarations where needed. Go doc
-comments on functions and methods become imperative functional intent lines.
-Explicit `// TODO:`, `// >` and `// Intent:` contracts are preserved and
-combined with non-duplicate behavior from the doc comment, up to three intents.
-A package with no importable declarations is not written; the command reports
-the skipped output and reason on stderr.
+Go and Swift are built-in import languages. The Go importer uses Go's syntax
+tree and emits one design per package. The Swift importer uses a delimiter-aware
+lexer and declaration parser, emits one design per source file, recognizes
+SwiftPM module boundaries, and handles SwiftUI property wrappers and framework
+conformances. Both importers skip tests and generated files, map source types,
+functions and methods, and add `EXTERN` and `INCLUDE` declarations where needed.
+Doc comments become imperative functional intent lines. Explicit `// TODO:`,
+`// >` and `// Intent:` contracts are preserved and combined with non-duplicate
+behavior from doc comments, up to three intents. An output with no importable
+declarations is not written; the command reports the skipped path and reason on
+stderr.
 
 ### Skill
 
 The `skill` command manages the bundled agentic skills for BHaus. `bhaus`
 teaches an AI agent to generate and update code from `.bhaus` files;
 `bhaus-import` teaches it to create and refine `.bhaus` designs from existing
-source, using the Go importer when applicable.
+source, using the Go or Swift importer when applicable.
 
 ```bash
 # Install into a known agent's skill directory

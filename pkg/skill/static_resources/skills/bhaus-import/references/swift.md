@@ -1,5 +1,24 @@
 # Importing Swift
 
+## Start with the Swift importer
+
+Run the structural importer before refining the design by hand. It supports
+ordinary Swift and SwiftUI source:
+
+```bash
+bhaus-util import swift --out-dir design <path>...
+```
+
+The importer writes one design per source file, connects declarations across
+files with `INCLUDE`, recognizes `Sources/<Module>/` SwiftPM layouts, omits
+tests and generated files, and reports source files with no importable
+declarations. It uses a delimiter-aware Swift lexer and declaration parser, so
+multiline declarations, nested bodies, comments and string literals do not
+confuse declaration discovery.
+
+Treat the result as a structural first pass. Read method bodies and call sites
+to refine domain intent and roles.
+
 ## Mapping notes
 
 - **Module** → path prefix when the design spans several modules

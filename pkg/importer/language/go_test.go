@@ -225,6 +225,12 @@ func TestImperativeIntent(t *testing.T) {
 	if got := derivedImperativeIntent("This is an implementation detail.", "Lookup", true); got != "" {
 		t.Errorf("ambiguous explanatory comment became intent %q", got)
 	}
+	if got := derivedImperativeIntent("Increments the counter.", "increment", false); got != "increment the counter" {
+		t.Errorf("verb matching the method name became %q", got)
+	}
+	if got := derivedImperativeIntent("Returns whether the user has the role.", "hasRole", true); got != "return whether the user has the role" {
+		t.Errorf("verb in the object clause was rewritten: %q", got)
+	}
 }
 
 func TestGoImporterSkipsTestsAndGeneratedFiles(t *testing.T) {

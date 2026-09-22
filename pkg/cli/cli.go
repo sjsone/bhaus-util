@@ -118,6 +118,9 @@ Examples:
   # Create BHaus designs from the Go packages under ./pkg
   bhaus-util import go --out-dir design ./pkg
 
+  # Create BHaus designs from a Swift package
+  bhaus-util import swift --out-dir design ./Sources
+
   # Generate TypeScript for every .bhaus file into a directory tree
   bhaus-util scaffold typescript --out-dir ./gen domain/*.bhaus
 
