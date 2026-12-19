@@ -125,7 +125,7 @@ Follow these steps in order.
 | nullable / optional / pointer / nil | leading `?`: `?String` |
 | array / list / vector / slice | `Array[T]` |
 | map / dictionary | no BHaus type. Model it as `Array[Struct]` or `EXTERN` it. |
-| enum | no BHaus type. Write `EXTERN` for the type. Put a comment above it that lists the values. |
+| enum | Use `ENUM` with named `CASE` members when the source has plain cases. Retain `EXTERN` for payloads or backing values the design cannot represent. |
 | generics | no BHaus generics. Use the concrete type when the code binds one. Use `EXTERN` when it does not. |
 | static method | top-level `FUNCTION` with the class path as prefix |
 | `(T, error)` returns | `?T`. Put the failure cases in the intent line. |
@@ -186,8 +186,7 @@ declaration: your declaration, an included file's declaration or an
   files into one fileset. So a second `EXTERN UUID` in an included file causes
   `duplicate-decl` and makes every `UUID` reference ambiguous. Other files see
   the extern through `INCLUDE`.
-- Enums and generics → follow the mapping table. Always add a comment that
-  says what was left out.
+- Enums and generics follow the mapping table. Document any source detail left out.
 
 ## Roles and protocols
 

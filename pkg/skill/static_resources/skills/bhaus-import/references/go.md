@@ -117,7 +117,7 @@ func (r *repo) Save(u *User) (bool, error) {
 Result, `design/model.bhaus`:
 
 ```bhaus
-VERSION 0.1
+VERSION 0.4
 
 # values: active, suspended
 EXTERN Model/Status

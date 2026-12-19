@@ -76,7 +76,7 @@ final class User
 Result, `design/user.bhaus`:
 
 ```bhaus
-VERSION 0.1
+VERSION 0.4
 
 # value object wrapping the user identifier
 EXTERN Domain/User/UserId

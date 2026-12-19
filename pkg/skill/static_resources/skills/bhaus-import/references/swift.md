@@ -86,7 +86,7 @@ Result, `design/user.bhaus` and `design/userRepository.bhaus`:
 
 ```bhaus
 # user.bhaus
-VERSION 0.1
+VERSION 0.4
 
 # platform identifier type
 EXTERN UUID
@@ -105,7 +105,7 @@ STRUCT User:
 
 ```bhaus
 # userRepository.bhaus
-VERSION 0.1
+VERSION 0.4
 INCLUDE user.bhaus
 
 PROTOCOL UserRepository:
