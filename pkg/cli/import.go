@@ -71,7 +71,7 @@ func handleImport(args []string) int {
 		if strings.TrimSpace(*inferenceModel) != "" {
 			baseURL := strings.TrimSpace(*inferenceBaseURL)
 			if baseURL == "" {
-				baseURL = "https://api.openai.com/v1"
+				baseURL = "https://api.mistral.ai/openai/v1"
 			}
 			options.IntentResolver = &importer.IntentResolver{ClientConfiguration: inference.ClientConfiguration{
 				BaseURL: baseURL, APIKey: *inferenceAPIKey, Model: strings.TrimSpace(*inferenceModel),
@@ -135,7 +135,7 @@ Flags (MUST come before the source paths):
   --inference-api-key <key>      API key (env: BHAUS_INFERENCE_API_KEY).
 
 PHP LLM inference is optional. Configure a model to enable it; the default
-base URL is https://api.openai.com/v1. Inference failures fall back to source
+base URL is https://api.mistral.ai/openai/v1. Inference failures fall back to source
 comments and deterministic intents.
 
 Examples:
