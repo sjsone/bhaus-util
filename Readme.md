@@ -13,8 +13,8 @@ STRUCT Domain/Entity/User:
 ```
 
 It parses `.bhaus` files into a typed AST and can extract `.bhaus` designs from
-existing source. The toolset includes the editor language server, linter,
-source importer and code scaffolder.
+existing source. The toolset includes the editor language server, MCP server, linter,
+source importer, intent editor and code scaffolder.
 
 The toolset is written in Go.
 The pipeline has three stages:
@@ -65,7 +65,7 @@ For the full grammar, read the language specification in the `bhaus/` directory.
 
 ## Modes
 
-The toolset runs as six commands.
+The toolset exposes the following commands.
 
 ### Language Server (`ls`)
 
@@ -90,6 +90,44 @@ Flags:
 
 ```bash
 ./bin/bhaus-util ls --log-file /tmp/bhaus-util.log --log-verbosity 1
+```
+
+### MCP server (`mcp`)
+
+Run the Model Context Protocol server for one explicitly selected workspace:
+
+```bash
+./bin/bhaus-util mcp --workspace /path/to/project
+```
+
+The workspace is required and remains fixed for the process. Use `--workspace .`
+explicitly to select the launch directory. MCP messages use stdin/stdout;
+diagnostics use stderr.
+
+The server exposes `list_targets`, `get_intents`, `preview_intent_edit`,
+`edit_intents` and `lint`. Import and scaffold are CLI commands.
+Tool paths are workspace-relative. Paths, symlinks and INCLUDE resolution stay
+within that workspace; INCLUDE patterns remain relative to their containing file.
+
+Read intents to obtain the document revision before editing. Preview and apply
+accept the same `path`, `target`, `expectedRevision` and `operation` fields.
+Exactly one operation is allowed: `{"set":["…"]}`, `{"append":["…"]}`,
+`{"replace":{"number":1,"text":"…"}}`, `{"remove":1}` or `{"clear":true}`.
+Intent numbers start at 1. Stale revisions are rejected. Saving reprints the whole
+AST, retains comments and permissions and leaves INCLUDE targets unchanged.
+
+For clients using an `mcpServers` configuration, launch the server with explicit
+binary and workspace paths:
+
+```json
+{
+  "mcpServers": {
+    "bhaus": {
+      "command": "/absolute/path/to/bhaus-util",
+      "args": ["mcp", "--workspace", "/absolute/path/to/project"]
+    }
+  }
+}
 ```
 
 ### Lint
@@ -117,6 +155,29 @@ symlinks. Pass a skipped file or directory explicitly to select it.
 No `.bhaus` files found, unreadable selected paths or error diagnostics exit with
 code `1`. Warnings alone exit with code `0`. The default output is text;
 `--format json` emits a diagnostic array with 1-based line and column numbers.
+
+### Edit intents
+
+`edit intent` edits a method or function through the AST and reprints the whole
+document. The default output is stdout; `--write` saves the file in place.
+Put all flags before the file path.
+
+```bash
+./bin/bhaus-util edit intent --target Domain/Repository/findById --set "return the user with the given id" model.bhaus
+./bin/bhaus-util edit intent --target Domain/Repository/findById --append "return null when absent" --write model.bhaus
+./bin/bhaus-util edit intent --target Domain/Repository/findById --replace 1 --text "return the active user" --write model.bhaus
+./bin/bhaus-util edit intent --target Domain/Repository/findById --remove 2 --write model.bhaus
+```
+
+Choose one operation per invocation: `--set` replaces the full list and may be
+repeated; `--append` adds intents and may be repeated; `--replace` changes one
+intent using `--text`; `--remove` deletes one intent; `--clear` removes all.
+Intent numbers start at 1 and count only the target's intent lines.
+
+Targets are exact contextual function names or `Owner/method` paths in the named
+file. Missing and ambiguous targets, including overloads, are rejected. Comments
+are retained and included files are not edited. Output syntax is validated; run
+`bhaus-util lint` for semantic checks across the complete fileset.
 
 ### Scaffold
 

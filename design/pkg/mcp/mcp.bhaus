@@ -1,0 +1,29 @@
+VERSION 0.4
+INCLUDE tools.bhaus
+
+# Planned local MCP server, launched by bhaus-util mcp --workspace <path>.
+# Require one nonempty --workspace value and reject positional arguments.
+# --workspace . explicitly selects the launch directory.
+# --help describes the command and its required workspace option.
+# Return exit status zero after help or normal shutdown; report startup and transport failures to stderr and return a nonzero exit status.
+# Each server process owns one workspace, fixed at construction.
+# --workspace is server configuration and does not depend on MCP Roots.
+# Tool contracts and MCP wire names are defined in tools.bhaus.
+CLASS Mcp/Server:
+    # Canonical absolute workspace directory; do not change it during serving.
+    # Resolve document paths relative to this directory without changing the process working directory. INCLUDE paths remain relative to their file.
+    # Keep resolved filesystem access inside the workspace, including symlinks.
+    PRIVATE workspace: String
+    # Bind all handlers to this server's canonical workspace.
+    PRIVATE tools: Mcp/Tools
+    # Identify the server as bhaus-util and obtain its release version from pkg/version, using the same version source as the LSP server.
+    # Reserve stdout for MCP messages; send diagnostics and logs to stderr.
+    PUBLIC runStdio(): Boolean
+        > serve the MCP protocol and registered tool contracts on stdin and stdout using the fixed workspace and shared build version
+        > stop serving and release transport resources when stdin closes or the process is cancelled
+        > return whether the server stopped without a startup or transport failure
+
+FUNCTION Mcp/newServer(workspace: String): ?Mcp/Server
+    > require an explicitly supplied workspace path that resolves to an existing accessible directory
+    > create a server and tool handlers bound to the workspace resolved once to a canonical absolute directory
+    > return null when the workspace cannot be validated or resolved, without starting the transport

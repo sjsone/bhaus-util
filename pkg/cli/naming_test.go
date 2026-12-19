@@ -19,8 +19,11 @@ func TestSubcommandUsageUsesCanonicalName(t *testing.T) {
 	usages := map[string]func(io.Writer){
 		"lint":          lintUsage,
 		"import":        importUsage,
+		"edit":          editUsage,
+		"edit intent":   editIntentUsage,
 		"scaffold":      scaffoldUsage,
 		"ls":            lsUsage,
+		"mcp":           mcpUsage,
 		"skill":         skillUsage,
 		"skill install": installSkillUsage,
 	}

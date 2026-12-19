@@ -28,8 +28,12 @@ func Run(args []string) int {
 		return handleScaffold(args[2:])
 	case "import":
 		return handleImport(args[2:])
+	case "edit":
+		return handleEdit(args[2:])
 	case "ls":
 		return handleLS(args[2:])
+	case "mcp":
+		return handleMCP(args[2:])
 	case "skills":
 		fmt.Printf("  using `skill` command instead\n")
 		fallthrough
@@ -41,6 +45,9 @@ func Run(args []string) int {
 	case "help", "-h", "--help":
 		// `bhaus-util help <command>` shows that command's detailed help.
 		if len(args) >= 3 {
+			if args[2] == "edit" && len(args) >= 4 {
+				return handleEdit([]string{args[3], "--help"})
+			}
 			return helpFor(args[2])
 		}
 		printUsage()
@@ -65,8 +72,12 @@ func helpFor(command string) int {
 		scaffoldUsage(os.Stdout)
 	case "import":
 		importUsage(os.Stdout)
+	case "edit":
+		editUsage(os.Stdout)
 	case "ls":
 		lsUsage(os.Stdout)
+	case "mcp":
+		mcpUsage(os.Stdout)
 	case "skill":
 		skillUsage(os.Stdout)
 	default:
@@ -89,8 +100,10 @@ Usage:
 
 Commands:
   ls          Run the language server over stdio (started by editors, not humans)
+  mcp         Serve MCP tools for an explicitly configured workspace
   lint        Check .bhaus files or a project for problems
   import      Create .bhaus designs from existing source code
+  edit        Edit functional intents in an existing .bhaus document
   scaffold    Generate rough target-language source from .bhaus declarations
   skill       Manage agentic skill for BHaus support
   version     Print the build version

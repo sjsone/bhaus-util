@@ -1,0 +1,180 @@
+VERSION 0.4
+
+# All tool paths are relative to the server's fixed --workspace directory.
+# Reject absolute paths and paths that resolve outside it, including symlinks.
+# Resolve INCLUDE patterns relative to their containing file within that boundary.
+# Tools call shared BHaus services directly rather than invoking CLI subprocesses.
+# Revisions are sha256:<hex> hashes of the exact document bytes, before formatting.
+# Only edit_intents writes files. All other tools are read-only.
+# Map Failure results to MCP tool errors; return lint findings as normal results.
+
+# Codes include invalid_request, invalid_path, file_unreadable, syntax_error, target_not_found, ambiguous_target, invalid_intent, invalid_intent_number, revision_conflict, invalid_cursor and write_failed.
+STRUCT Mcp/Tools/Failure:
+    PUBLIC code: String
+    PUBLIC message: String
+    # Present when a revision conflict can report the current document revision.
+    PUBLIC currentRevision: ?String
+
+# Paths are workspace-relative. Lines and byte columns start at 1.
+STRUCT Mcp/Tools/SourceLocation:
+    PUBLIC path: String
+    PUBLIC line: Integer
+    PUBLIC column: Integer
+
+STRUCT Mcp/Tools/Target:
+    # Full contextual function name or the owner's full name plus /method.
+    PUBLIC name: String
+    # One of function or method.
+    PUBLIC kind: String
+    PUBLIC signature: String
+    PUBLIC location: Mcp/Tools/SourceLocation
+    PUBLIC intentCount: Integer
+    # True when the name matches multiple callables in the selected document.
+    # Such entries are listed for inspection but cannot be selected for editing.
+    PUBLIC ambiguous: Boolean
+
+STRUCT Mcp/Tools/Intent:
+    # Position within this target's intent list, starting at 1.
+    PUBLIC number: Integer
+    # Intent text without its leading > marker.
+    PUBLIC text: String
+
+STRUCT Mcp/Tools/ListTargetsRequest:
+    PUBLIC path: String
+    # Default 100; accept values from 1 through 1000.
+    PUBLIC limit: ?Integer
+    # Opaque continuation bound to the document path and revision.
+    PUBLIC cursor: ?String
+
+STRUCT Mcp/Tools/TargetList:
+    PUBLIC path: String
+    PUBLIC revision: String
+    PUBLIC targets: Array[Mcp/Tools/Target]
+    # Null after the last page.
+    PUBLIC nextCursor: ?String
+
+STRUCT Mcp/Tools/TargetRequest:
+    PUBLIC path: String
+    PUBLIC target: String
+
+STRUCT Mcp/Tools/IntentList:
+    PUBLIC path: String
+    PUBLIC revision: String
+    PUBLIC target: Mcp/Tools/Target
+    PUBLIC intents: Array[Mcp/Tools/Intent]
+
+STRUCT Mcp/Tools/IntentReplacement:
+    PUBLIC number: Integer
+    PUBLIC text: String
+
+# Exactly one operation field must be present; reject mixed operations.
+# Every supplied text must be nonempty UTF-8 on one line, without a leading >.
+# Numbered operations count only the selected target's intents, starting at 1.
+STRUCT Mcp/Tools/IntentEdit:
+    # Replace the whole list; require at least one intent, using clear otherwise.
+    PUBLIC set: ?Array[String]
+    # Append one or more intents in the supplied order.
+    PUBLIC append: ?Array[String]
+    PUBLIC replace: ?Mcp/Tools/IntentReplacement
+    # Remove the numbered intent.
+    PUBLIC remove: ?Integer
+    # Must be true when present; remove all of this target's intents.
+    PUBLIC clear: ?Boolean
+
+# Preview and apply accept the same request; preview does not authorize a write.
+STRUCT Mcp/Tools/IntentEditRequest:
+    PUBLIC path: String
+    PUBLIC target: String
+    # Required exact revision returned by a preceding read of the document.
+    PUBLIC expectedRevision: String
+    PUBLIC operation: Mcp/Tools/IntentEdit
+
+STRUCT Mcp/Tools/IntentEditPreview:
+    PUBLIC path: String
+    PUBLIC target: String
+    PUBLIC baseRevision: String
+    # Hash of the complete proposed formatted document.
+    PUBLIC proposedRevision: String
+    PUBLIC before: Array[Mcp/Tools/Intent]
+    PUBLIC after: Array[Mcp/Tools/Intent]
+    # Unified diff covering the entire reformatted document; empty for no change.
+    PUBLIC diff: String
+
+STRUCT Mcp/Tools/IntentEditResult:
+    PUBLIC path: String
+    PUBLIC target: String
+    PUBLIC previousRevision: String
+    PUBLIC revision: String
+    # Whether the saved document bytes differ from the original bytes.
+    PUBLIC changed: Boolean
+    PUBLIC intents: Array[Mcp/Tools/Intent]
+
+STRUCT Mcp/Tools/DesignRequest:
+    PUBLIC path: String
+
+STRUCT Mcp/Tools/Diagnostic:
+    PUBLIC location: Mcp/Tools/SourceLocation
+    # One of error or warning, matching the shared lint engine.
+    PUBLIC severity: String
+    PUBLIC rule: String
+    PUBLIC message: String
+
+STRUCT Mcp/Tools/IncludeIssue:
+    PUBLIC location: Mcp/Tools/SourceLocation
+    PUBLIC pattern: String
+    # For example: unmatched, unreadable, invalid_syntax or outside_workspace.
+    PUBLIC reason: String
+    PUBLIC message: String
+
+STRUCT Mcp/Tools/LintResult:
+    PUBLIC path: String
+    PUBLIC revision: String
+    # Diagnostics belong to the requested document, as in the CLI lint command.
+    PUBLIC diagnostics: Array[Mcp/Tools/Diagnostic]
+    # Requested file and successfully loaded INCLUDE context, in stable order.
+    PUBLIC loadedFiles: Array[String]
+    PUBLIC includeIssues: Array[Mcp/Tools/IncludeIssue]
+    # False when any INCLUDE context could not be loaded and parsed completely.
+    PUBLIC contextComplete: Boolean
+
+# Shared tool-service contract. Bind implementations to the server's immutable canonical workspace. MCP registration uses the wire names recorded below.
+# Return Failure for invalid input, unreadable roots and operational failures.
+# Reads and edits require valid syntax; lint can inspect malformed documents.
+# Resolve targets only in the named document and reject missing or ambiguous names for getIntents, previewIntentEdit and editIntents.
+PROTOCOL Mcp/Tools:
+    # MCP tool: list_targets. Read-only.
+    # Preserve declaration order; validate limits and reject invalid or stale continuation cursors rather than silently mixing document revisions.
+    PUBLIC listTargets(request: Mcp/Tools/ListTargetsRequest): Mcp/Tools/TargetList | Mcp/Tools/Failure
+        > list a bounded page of the named design's functions and methods with signatures, locations and intent counts
+        > mark every name that matches multiple callables as ambiguous
+        > return the document revision and a continuation cursor when further targets remain
+
+    # MCP tool: get_intents. Read-only.
+    PUBLIC getIntents(request: Mcp/Tools/TargetRequest): Mcp/Tools/IntentList | Mcp/Tools/Failure
+        > resolve the exact target in the named document
+        > return its signature, numbered intents in source order and the revision of the document that was read
+
+    # MCP tool: preview_intent_edit. Read-only.
+    # Share operation validation and AST editing behavior with editIntents.
+    # Preserve comments and every declaration, signature and relationship.
+    PUBLIC previewIntentEdit(request: Mcp/Tools/IntentEditRequest): Mcp/Tools/IntentEditPreview | Mcp/Tools/Failure
+        > reject stale revisions, invalid operations, missing or ambiguous targets and out-of-range intent numbers before editing a temporary AST
+        > reprint and syntax-check the complete proposed document using the canonical formatter
+        > return the before and after intents, revisions and full-document diff without saving any file
+
+    # MCP tool: edit_intents. Changes an existing document.
+    # Serialize edits to the same file and recheck its revision before replacing it; a conflict must not overwrite intervening changes or reapply an append.
+    # Retain comments and file permissions. Never rewrite INCLUDE targets.
+    # Validate syntax rather than requiring a semantically clean fileset; the caller can use lint to inspect existing or resulting design diagnostics.
+    PUBLIC editIntents(request: Mcp/Tools/IntentEditRequest): Mcp/Tools/IntentEditResult | Mcp/Tools/Failure
+        > validate the expected revision, exact target and single intent operation using the same rules as previewIntentEdit
+        > save the complete canonically formatted and syntax-checked document by atomic replacement while retaining comments and preserving declarations, signatures and relationships
+        > return the saved revision and numbered intents or return a failure without replacing the document
+
+    # MCP tool: lint. Read-only.
+    # Report design errors as diagnostics, not MCP execution failures.
+    # Included designs provide resolution context and are not themselves linted.
+    PUBLIC lint(request: Mcp/Tools/DesignRequest): Mcp/Tools/LintResult | Mcp/Tools/Failure
+        > check the named design with the shared lint engine and its accessible INCLUDE context
+        > return structured diagnostics, the root document revision and the loaded workspace-relative paths in stable order
+        > report every incomplete INCLUDE resolution and mark the context incomplete rather than silently skipping failures
