@@ -30,7 +30,6 @@ func (h *Handler) TextDocumentHover(context *glsp.Context, params *protocol.Hove
 		return nil, nil
 	}
 
-	// Check built-in types first
 	if IsBuiltInType(word) {
 		logger.Debugf("hover: %q is a built-in type", word)
 		return &protocol.Hover{
@@ -58,9 +57,7 @@ func (h *Handler) TextDocumentHover(context *glsp.Context, params *protocol.Hove
 
 	value := hoverMarkdown(sym)
 
-	// Append the symbol's doc comment: the standalone comment block directly
-	// above its declaration. The function looks it up in the file that
-	// declares the symbol. That file may differ from the file being hovered.
+	// Append the symbol's doc comment: the standalone comment block directly above its declaration. The function looks it up in the file that declares the symbol. That file may differ from the file being hovered.
 	if doc := analysis.DocComment(h.Files[sym.URI], h.Documents[sym.URI], sym); doc != "" {
 		value += "\n\n---\n\n" + doc
 	}
@@ -75,8 +72,7 @@ func (h *Handler) TextDocumentHover(context *glsp.Context, params *protocol.Hove
 	}, nil
 }
 
-// hoverMarkdown renders one symbol as Markdown. Language declarations use a
-// fenced bhaus block, while C4 symbols use a compact heading and description.
+// hoverMarkdown renders one symbol as Markdown. Language declarations use a fenced bhaus block, while C4 symbols use a compact heading and description.
 func hoverMarkdown(sym analysis.Symbol) string {
 	switch sym.Kind {
 	case analysis.KindEnum:
@@ -213,10 +209,7 @@ func c4HoverMarkdown(kind, fullName, description string) string {
 	return s
 }
 
-// memberLines renders the declared members of a protocol, class or struct
-// as source lines indented under the declaration header. It returns "" when
-// the declaration has no members. Members carry their visibility keyword.
-// This makes the block read like the declaration body itself.
+// memberLines renders the declared members of a protocol, class or struct as source lines indented under the declaration header. It returns "" when the declaration has no members. Members carry their visibility keyword. This makes the block read like the declaration body itself.
 func memberLines(sym analysis.Symbol) string {
 	var lines []string
 	switch d := sym.Decl.(type) {
@@ -239,8 +232,7 @@ func memberLines(sym analysis.Symbol) string {
 	return "\n    " + strings.Join(lines, "\n    ")
 }
 
-// memberLine renders one member as a declaration line, e.g.
-// "PUBLIC getIdentifier(): UUID".
+// memberLine renders one member as a declaration line, e.g. "PUBLIC getIdentifier(): UUID".
 func memberLine(m ast.Node) string {
 	switch m := m.(type) {
 	case *ast.PropertyMember:

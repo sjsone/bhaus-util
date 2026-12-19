@@ -370,9 +370,7 @@ STRUCT Bare:
 	}
 }
 
-// TestHoverRangeSpansQualifiedName verifies the hover Range. The range must
-// cover the entire qualified name under the cursor (e.g. "Domain/User"), not
-// just the token under the cursor. This holds for any position within the name.
+// TestHoverRangeSpansQualifiedName verifies the hover Range. The range must cover the entire qualified name under the cursor (e.g. "Domain/User"), not just the token under the cursor. This holds for any position within the name.
 func TestHoverRangeSpansQualifiedName(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/qname.bhaus")
@@ -408,9 +406,7 @@ func TestHoverRangeSpansQualifiedName(t *testing.T) {
 	}
 }
 
-// TestHoverShowsTypeMembers verifies that hovering over a type reference
-// (e.g. "Base/Entity") shows the members declared by that protocol, class or
-// struct. The symbol table resolves these members across files.
+// TestHoverShowsTypeMembers verifies that hovering over a type reference (e.g. "Base/Entity") shows the members declared by that protocol, class or struct. The symbol table resolves these members across files.
 func TestHoverShowsTypeMembers(t *testing.T) {
 	handler := NewHandler()
 	entityURI := protocol.DocumentUri("file:///test/entity.bhaus")
@@ -470,9 +466,7 @@ PROTOCOL Base/Entity:
 	}
 }
 
-// TestHoverTypeWithoutMembers verifies that hovering over a type with no
-// members renders just the declaration header. It must have no member lines
-// and no dangling colon.
+// TestHoverTypeWithoutMembers verifies that hovering over a type with no members renders just the declaration header. It must have no member lines and no dangling colon.
 func TestHoverTypeWithoutMembers(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/empty.bhaus")

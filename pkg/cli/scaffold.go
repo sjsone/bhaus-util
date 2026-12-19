@@ -14,14 +14,9 @@ import (
 	_ "github.com/sjsone/bhaus-util/pkg/scaffold/language" // registers the go, typescript and php scaffolders
 )
 
-// handleScaffold parses one or more .bhaus files and prints rough target-language
-// code to stdout (or writes files with --out-dir). It combines declarations
-// from all input files. It returns the process exit code.
+// handleScaffold parses one or more .bhaus files and prints rough target-language code to stdout (or writes files with --out-dir). It combines declarations from all input files. It returns the process exit code.
 //
-// Flags MUST precede the file list: scaffold <language> [flags] <file>...
-// A shell glob expands to the trailing arguments. Go's flag package stops
-// parsing at the first positional argument. Putting flags first lets both
-// work together.
+// Flags MUST precede the file list: scaffold <language> [flags] <file>... A shell glob expands to the trailing arguments. Go's flag package stops parsing at the first positional argument. Putting flags first lets both work together.
 func handleScaffold(args []string) int {
 	if len(args) < 1 || isHelpFlag(args[0]) {
 		out := os.Stderr
@@ -46,9 +41,7 @@ func handleScaffold(args []string) int {
 		fmt.Fprintln(os.Stderr, "bhaus-util: scaffold requires at least one .bhaus file (flags must come before files)")
 		return 1
 	}
-	// A flag-looking positional means the flags came after the file list. The
-	// flag parser cannot see flags in that position. Give a clear message
-	// instead of a confusing "no such file" error.
+	// A flag-looking positional means the flags came after the file list. The flag parser cannot see flags in that position. Give a clear message instead of a confusing "no such file" error.
 	for _, p := range filePaths {
 		if strings.HasPrefix(p, "-") {
 			fmt.Fprintf(os.Stderr, "bhaus-util: %q looks like a flag but appears after a file; put all flags before the file list\n", p)
@@ -56,7 +49,6 @@ func handleScaffold(args []string) int {
 		}
 	}
 
-	// Register any third-party YAML language definitions before resolving.
 	externals, err := scaffold.LoadDir(*templateDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bhaus-util: loading template dir: %v\n", err)
@@ -72,7 +64,6 @@ func handleScaffold(args []string) int {
 		return 1
 	}
 
-	// Parse each input file. Combine their declarations.
 	var allDecls []ast.Decl
 	for _, filePath := range filePaths {
 		content, err := os.ReadFile(filePath)
@@ -106,11 +97,9 @@ func handleScaffold(args []string) int {
 	return 0
 }
 
-// scaffoldUsage writes the scaffold command's detailed help to w. It queries
-// the available language list at call time. This way, third-party YAML
-// definitions that were loaded into the registry appear here too.
+// scaffoldUsage writes the scaffold command's detailed help to w. It queries the available language list at call time. This way, third-party YAML definitions that were loaded into the registry appear here too.
 func scaffoldUsage(w io.Writer) {
-	fmt.Fprintf(w, `bhaus-util scaffold — generate rough target-language source from a model
+	fmt.Fprintf(w, `bhaus-util scaffold: generate rough target-language source from a model
 
 Usage:
   bhaus-util scaffold <language> [flags] <file>...
@@ -124,7 +113,7 @@ Arguments:
                (plus any YAML defs found in --template-dir).
   <file>...    One or more .bhaus files. A shell glob such as domain/*.bhaus works.
 
-Flags (MUST come before the file list — see note below):
+Flags (MUST come before the file list; see note below):
   --name <QualifiedName>   Only scaffold the declaration with this name, e.g. Domain/User.
   --template-dir <dir>     Directory of *.yaml third-party language definitions.
                            Default: <user config dir>/bhaus/scaffold.
@@ -132,8 +121,8 @@ Flags (MUST come before the file list — see note below):
                            Default: stream to stdout.
 
 Flag ordering: flags must precede the files. Go's flag parser stops at the first
-non-flag argument and a shell glob expands into that trailing file list — so
-"scaffold go --name X a.bhaus" works, but "scaffold go a.bhaus --name X" does not.
+non-flag argument and a shell glob expands into that trailing file list. As a result
+"scaffold go --name X a.bhaus" works but "scaffold go a.bhaus --name X" does not.
 
 Examples:
   # Print Go for one file to stdout
@@ -147,8 +136,7 @@ Examples:
 `, scaffold.Available())
 }
 
-// writeFiles writes each generated file under outDir. It creates parent
-// directories as needed. It reports each path written to stderr.
+// writeFiles writes each generated file under outDir. It creates parent directories as needed. It reports each path written to stderr.
 func writeFiles(outDir string, files []scaffold.GeneratedFile) error {
 	for _, f := range files {
 		dest := filepath.Join(outDir, f.Path)
@@ -176,8 +164,7 @@ func streamFiles(w io.Writer, files []scaffold.GeneratedFile) {
 	}
 }
 
-// defaultTemplateDir returns the directory that holds third-party YAML
-// language definitions.
+// defaultTemplateDir returns the directory that holds third-party YAML language definitions.
 func defaultTemplateDir() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {

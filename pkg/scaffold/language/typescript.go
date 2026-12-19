@@ -12,9 +12,7 @@ import (
 
 func init() { scaffold.Register(tsScaffolder{}) }
 
-// tsScaffolder emits rough TypeScript source. Visibility maps to the public,
-// private and protected keywords. Nameless parameters (common in protocols) get
-// positional names arg0, arg1, ... because TypeScript requires parameter names.
+// tsScaffolder emits rough TypeScript source. Visibility maps to the public, private and protected keywords. Nameless parameters (common in protocols) get positional names arg0, arg1, ... because TypeScript requires parameter names.
 type tsScaffolder struct{}
 
 func (tsScaffolder) Language() string { return "typescript" }

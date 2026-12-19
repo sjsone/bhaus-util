@@ -28,7 +28,7 @@ for Go and Swift/SwiftUI. For other languages, perform the mapping manually.
 ## Why import instead of writing the design by hand
 
 - The code shows the true system. Read the code to get exact type names,
-  signatures, and relations. A design written from memory risks inventing a
+  signatures and relations. A design written from memory risks inventing a
   system that the code does not match.
 - The `bhaus` skill regenerates code from a design. `bhaus-util scaffold`
   builds the skeleton. A code generator fills the bodies from the `>` intent
@@ -64,7 +64,7 @@ Follow these steps in order.
 
 1. Set the scope before you read code. Default scope: everything the user
    names. Drop tests, generated code, vendored code, third-party code, build
-   files, and config files. A design document is a selective view. If the
+   files and config files. A design document is a selective view. If the
    user names nothing specific, ask. Or state your scope and let the user
    correct it.
 2. When the source language is supported, run the importer to create the
@@ -96,7 +96,7 @@ Follow these steps in order.
    who implements an interface, who constructs what.
 4. Review and refine the generated design. The importer determines syntax and
    shape; it cannot replace reading bodies and call sites for domain intent,
-   roles, or architectural judgment. For an unsupported language, create this
+   roles or architectural judgment. For an unsupported language, create this
    first pass manually using the mapping table and the per-language guide in
    `references/`.
 5. Write or correct intent lines from each method body. See _Intent lines_.
@@ -104,7 +104,7 @@ Follow these steps in order.
 6. Check source comments for roles. A comment such as `// User is an account
    holder` states a role. Apply the _Roles and protocols_ rule. Do not drop a
    role that the source states.
-7. Lay out the files. Split by module. Add `VERSION`, `INCLUDE`, and `EXTERN`
+7. Lay out the files. Split by module. Add `VERSION`, `INCLUDE` and `EXTERN`
    as needed. Write the declarations.
 8. Verify with the linter. Run `bhaus-util lint` on every file you wrote. Fix
    what it reports. See _Verify_.
@@ -171,12 +171,12 @@ intent alone.
 
 The linter reports an error when a reference resolves to nothing or to more
 than one declaration. Every type you mention must resolve to exactly one
-declaration: your declaration, an included file's declaration, or an
+declaration: your declaration, an included file's declaration or an
 `EXTERN`.
 
 - Types you define → declare them in a `.bhaus` file.
 - Types defined in another file of the same design → `INCLUDE` that file.
-- Types you deliberately do not design (framework, platform, or third-party
+- Types you deliberately do not design (framework, platform or third-party
   types, such as `UUID`, HTTP requests and responses, database handles,
   dependency containers) → write one `EXTERN <Name>` line for each. Put a `#`
   comment **above** the `EXTERN` line that says what the type is. The line
@@ -193,11 +193,11 @@ declaration: your declaration, an included file's declaration, or an
 
 A source comment or name sometimes states a role: `// User is an account
 holder`, `acts as a connector`. A role is a design idea that the code may not
-name. Decide, and show the decision in the design.
+name. Decide and show the decision in the design.
 
 - Promote the role to a `PROTOCOL` when the role has members of its own.
   Members can be: capabilities used through a shared interface, fields shared
-  by several types, or operations that belong to the role, not to one type.
+  by several types or operations that belong to the role, not to one type.
   The concrete type then declares `IMPLEMENTS`. A type that implements must be
   a `CLASS`. So a promoted role can turn a `STRUCT` into a `CLASS`. Code that
   already shows the role as an interface or a union is a strong signal to
@@ -205,7 +205,7 @@ name. Decide, and show the decision in the design.
 - Keep the role as a comment when it is only a label with no capabilities
   beyond the type's own members. Say so. Do not copy the source comment
   unchanged: `# The source calls User an account holder; the role carries no
-  members of its own, so it stays a comment.`
+  members of its own so it stays a comment.`
 
 Do not invent an empty `PROTOCOL` to make a label look structural. Do not
 drop a role that the source states.
@@ -215,14 +215,14 @@ drop a role that the source states.
 The design shows the shape and the intent. It does not show everything.
 
 - Method bodies. They become intent lines, never code.
-- Tests, generated code, vendored code, build files, and config files.
+- Tests, generated code, vendored code, build files and config files.
 - Constructors that only assign fields. Keep the fields. Drop the
   constructor. A constructor that does real work (validation, invariants,
   defaults) keeps that purpose as a comment on the type or as an intent on a
   factory function.
 - Private helpers. Keep a helper that encodes a domain rule. Drop a helper
   that only moves data.
-- Framework protocol conformances: `Codable`, `Sendable`, `Serializable`, and
+- Framework protocol conformances: `Codable`, `Sendable`, `Serializable` and
   similar. Keep protocols that the domain defines.
 - Implementation markers: `final`, `async`, `throws`, `mutating`, static
   keywords, singletons.
@@ -234,8 +234,8 @@ guess.
 
 The language supports the C4 model (`SYSTEM`, `CONTAINER`, `COMPONENT`,
 `CONNECTION`) for architecture-level views. Produce it only when two things
-are true: the code shows clear boundaries (an app with controllers, services,
-and repositories, or modules with real call graphs) and the user wants
+are true: the code shows clear boundaries (an app with controllers, services
+and repositories or modules with real call graphs) and the user wants
 architecture in the design. Derive connections from imports and real call
 sites. Never guess a connection that the code does not show.
 
@@ -259,7 +259,7 @@ The command is the same in all three cases.
 
 ## Language-specific guides
 
-The mapping table covers any language. For Go, PHP, and Swift, the
+The mapping table covers any language. For Go, PHP and Swift, the
 `references/` directory holds a worked example (source before, design after)
 plus the language details:
 

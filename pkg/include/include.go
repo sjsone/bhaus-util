@@ -1,10 +1,6 @@
 // Package include resolves INCLUDE directives to concrete file paths.
 //
-// The language server (incremental, Handler-backed loading) and the CLI linter
-// (one-shot loading) share this logic. It extracts INCLUDE patterns from a
-// document. It normalizes the patterns. It globs the patterns relative to the
-// document's own directory. Callers drive their own recursion and storage.
-// Match does not recurse into matched files. Match does not read or parse them.
+// The language server and CLI linter share pattern resolution relative to each document. Callers handle loading, recursion and storage.
 package include
 
 import (
@@ -14,10 +10,7 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
-// Match returns the absolute filesystem paths of the files that the document at
-// fileURI directly includes. It globs patterns relative to the document's own
-// directory. The returned slice has no duplicates and keeps first-seen order.
-// Match does not filter out the document's own path; callers already dedupe by URI.
+// Match returns the absolute filesystem paths of the files that the document at fileURI directly includes. It globs patterns relative to the document's own directory. The returned slice has no duplicates and keeps first-seen order. Match does not filter out the document's own path; callers already dedupe by URI.
 func Match(fileURI, content string) []string {
 	patterns := Patterns(content)
 	if len(patterns) == 0 {
@@ -32,8 +25,7 @@ func Match(fileURI, content string) []string {
 		full := filepath.Join(dir, pattern)
 		globbed, err := filepath.Glob(full)
 		if err != nil {
-			// Only ErrBadPattern can occur here. Skip a malformed pattern
-			// instead of failing the whole resolution.
+			// Only ErrBadPattern can occur here. Skip a malformed pattern instead of failing the whole resolution.
 			continue
 		}
 		for _, m := range globbed {
@@ -47,9 +39,7 @@ func Match(fileURI, content string) []string {
 	return matches
 }
 
-// Patterns extracts the glob patterns from the INCLUDE directives in content.
-// If a wildcard pattern lacks a .bhaus extension, Patterns appends one.
-// This makes "INCLUDE types/*" resolve the same as "INCLUDE types/*.bhaus".
+// Patterns extracts the glob patterns from the INCLUDE directives in content. If a wildcard pattern lacks a .bhaus extension, Patterns appends one. This makes "INCLUDE types/*" resolve the same as "INCLUDE types/*.bhaus".
 func Patterns(content string) []string {
 	var patterns []string
 	for line := range strings.SplitSeq(content, "\n") {

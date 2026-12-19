@@ -12,13 +12,7 @@ import (
 
 func init() { scaffold.Register(phpScaffolder{}) }
 
-// phpScaffolder emits PSR-4-conformant PHP: one class, interface or function per
-// file, a namespace declaration per file and file paths that mirror the
-// fully-qualified name. It derives the namespace and path purely from the BHaus
-// qualified name ("Controller/UserController" -> namespace Controller, file
-// Controller/UserController.php). Cross-namespace type references become `use`
-// statements. Structs and classes both map to a PHP class. Protocols map to an
-// interface. Generic arrays collapse to the untyped "array".
+// phpScaffolder emits PSR-4-conformant PHP: one class, interface or function per file, a namespace declaration per file and file paths that mirror the fully-qualified name. It derives the namespace and path purely from the BHaus qualified name ("Controller/UserController" -> namespace Controller, file Controller/UserController.php). Cross-namespace type references become `use` statements. Structs and classes both map to a PHP class. Protocols map to an interface. Generic arrays collapse to the untyped "array".
 type phpScaffolder struct{}
 
 func (phpScaffolder) Language() string { return "php" }
@@ -92,8 +86,7 @@ func (s phpScaffolder) interfaceFile(name *ast.QualifiedName, ms []ast.ClassMemb
 	return &scaffold.GeneratedFile{Path: path, Content: b.String()}
 }
 
-// functionFile builds a file for a top-level FUNCTION. PSR-4 does not autoload
-// functions, so the file carries a note that callers must include it manually.
+// functionFile builds a file for a top-level FUNCTION. PSR-4 does not autoload functions, so the file carries a note that callers must include it manually.
 func (s phpScaffolder) functionFile(decl *ast.FunctionDecl) *scaffold.GeneratedFile {
 	ns, fn, path := phpNamespaceAndPath(decl.Name)
 	types := make([]ast.TypeRef, 0, len(decl.Params)+1)
@@ -129,9 +122,7 @@ func phpHeader(ns string, uses []string) string {
 	return b.String()
 }
 
-// phpNamespaceAndPath splits a qualified name into its PHP namespace (segments
-// before the last, joined with "\"), class name (the last segment) and PSR-4 file
-// path (segment directories + "Name.php").
+// phpNamespaceAndPath splits a qualified name into its PHP namespace (segments before the last, joined with "\"), class name (the last segment) and PSR-4 file path (segment directories + "Name.php").
 func phpNamespaceAndPath(qn *ast.QualifiedName) (ns, class, path string) {
 	segs := qn.Segments
 	class = segs[len(segs)-1].Name
@@ -148,8 +139,7 @@ func phpNamespaceAndPath(qn *ast.QualifiedName) (ns, class, path string) {
 	return ns, class, path
 }
 
-// memberTypes gathers every type referenced by a member set (property types,
-// method parameter types, method return types).
+// memberTypes gathers every type referenced by a member set (property types, method parameter types, method return types).
 func memberTypes(ms []ast.ClassMember) []ast.TypeRef {
 	var types []ast.TypeRef
 	for _, m := range ms {
@@ -175,9 +165,7 @@ func phpAddTypeUses(set map[string]struct{}, currentNS string, types []ast.TypeR
 	}
 }
 
-// phpAddQN records qn as an import in set when it is a qualified name in a
-// namespace other than currentNS. Single-segment (global) and same-namespace names
-// need no import.
+// phpAddQN records qn as an import in set when it is a qualified name in a namespace other than currentNS. Single-segment (global) and same-namespace names need no import.
 func phpAddQN(set map[string]struct{}, currentNS string, qn *ast.QualifiedName) {
 	if qn == nil || !qn.IsPath() || phpNamespaceOf(qn) == currentNS {
 		return
@@ -253,8 +241,7 @@ func (phpScaffolder) emitInterface(w io.Writer, name string, ms []ast.ClassMembe
 	fmt.Fprint(w, "}\n")
 }
 
-// phpParams renders a comma-separated "type $name" list, naming anonymous params
-// positionally ($arg0, $arg1, ...).
+// phpParams renders a comma-separated "type $name" list, naming anonymous params positionally ($arg0, $arg1, ...).
 func phpParams(params []*ast.Parameter) string {
 	parts := make([]string, len(params))
 	for i, p := range params {

@@ -14,9 +14,7 @@ import (
 	_ "github.com/sjsone/bhaus-util/pkg/importer/language" // registers built-in importers
 )
 
-// handleImport reads source files and emits BHaus design documents. Flags must
-// precede source paths for the same reason as the scaffold command: Go's flag
-// package stops parsing at the first positional argument.
+// handleImport reads source files and emits BHaus design documents. Flags must precede source paths for the same reason as the scaffold command: Go's flag package stops parsing at the first positional argument.
 func handleImport(args []string) int {
 	if len(args) < 1 || isHelpFlag(args[0]) {
 		out := os.Stderr
@@ -90,7 +88,7 @@ func handleImport(args []string) int {
 }
 
 func importUsage(w io.Writer) {
-	fmt.Fprintf(w, `bhaus-util import — create BHaus designs from existing source code
+	fmt.Fprintf(w, `bhaus-util import: create BHaus designs from existing source code
 
 Usage:
   bhaus-util import <language> [flags] <path>...

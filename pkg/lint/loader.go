@@ -9,15 +9,9 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/parser"
 )
 
-// Load reads and parses rootPath together with every file it pulls in through
-// INCLUDE. It resolves each INCLUDE recursively, relative to that file's own
-// directory. It returns the parsed fileset keyed by URI, plus the root file's
-// URI. Pass both to Check.
+// Load reads and parses rootPath together with every file it pulls in through INCLUDE. It resolves each INCLUDE recursively, relative to that file's own directory. It returns the parsed fileset keyed by URI, plus the root file's URI. Pass both to Check.
 //
-// Load treats included files as best-effort. If it cannot read or parse an
-// included file, it skips that file rather than failing the whole load,
-// because only the root file gets linted. Load returns an error only when it
-// cannot read or parse the root file itself.
+// Load treats included files as best-effort. If it cannot read or parse an included file, it skips that file rather than failing the whole load, because only the root file gets linted. Load returns an error only when it cannot read or parse the root file itself.
 func Load(rootPath string) (files map[string]*ast.File, rootURI string, err error) {
 	abs, err := filepath.Abs(rootPath)
 	if err != nil {

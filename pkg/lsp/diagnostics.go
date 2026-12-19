@@ -26,8 +26,7 @@ func (h *Handler) publishDiagnostics(context *glsp.Context, uri string) {
 			severity = protocol.DiagnosticSeverityWarning
 		}
 
-		// Ensure a visible, non-empty range even for zero-width spans (e.g. a
-		// "missing VERSION" diagnostic anchored at the start of the document).
+		// Ensure a visible, non-empty range even for zero-width spans (e.g. a "missing VERSION" diagnostic anchored at the start of the document).
 		start := protocol.Position{Line: d.Span.Start.Line, Character: d.Span.Start.Column}
 		end := protocol.Position{Line: d.Span.End.Line, Character: d.Span.End.Column}
 		if end.Line < start.Line || (end.Line == start.Line && end.Character <= start.Character) {

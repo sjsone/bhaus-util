@@ -7,8 +7,7 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/ast"
 )
 
-// ParamName returns a parameters name or a positional fallback for anonymous parameters.
-// Anonymous parameters are common in PROTOCOL method signatures.
+// ParamName returns a parameters name or a positional fallback for anonymous parameters. Anonymous parameters are common in PROTOCOL method signatures.
 func ParamName(p *ast.Parameter, index int) string {
 	if p.Name != nil && p.Name.Name != "" {
 		return p.Name.Name
@@ -16,9 +15,7 @@ func ParamName(p *ast.Parameter, index int) string {
 	return fmt.Sprintf("arg%d", index)
 }
 
-// Members normalizes a CLASS/STRUCT/PROTOCOL member slice into []ast.ClassMember.
-// PropertyMember and MethodMember implement all three member interfaces.
-// The concrete nodes carry over unchanged. Only the static element type differs.
+// Members normalizes a CLASS/STRUCT/PROTOCOL member slice into []ast.ClassMember. PropertyMember and MethodMember implement all three member interfaces. The concrete nodes carry over unchanged. Only the static element type differs.
 func Members[T ast.Node](ms []T) []ast.ClassMember {
 	out := make([]ast.ClassMember, 0, len(ms))
 	for _, m := range ms {
@@ -29,9 +26,7 @@ func Members[T ast.Node](ms []T) []ast.ClassMember {
 	return out
 }
 
-// NamedTypesIn returns every NamedType's qualified name reachable in t.
-// It recurses through Array/Optional/Union wrappers.
-// Callers use it to discover cross-namespace type references (for example for PHP `use` statements).
+// NamedTypesIn returns every NamedType's qualified name reachable in t. It recurses through Array/Iterable/Optional/Union wrappers. Callers use it to discover cross-namespace type references (for example for PHP `use` statements).
 func NamedTypesIn(t ast.TypeRef) []*ast.QualifiedName {
 	switch typ := t.(type) {
 	case *ast.NamedType:

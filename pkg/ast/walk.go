@@ -1,7 +1,6 @@
 package ast
 
-// Visitor visits nodes in source order. Walk calls Visit for each node.
-// Walk skips a node's children when Visit returns nil.
+// Visitor visits nodes in source order. Walk calls Visit for each node. Walk skips a node's children when Visit returns nil.
 type Visitor interface {
 	Visit(node Node) Visitor
 }
@@ -25,15 +24,12 @@ func (f inspector) Visit(node Node) Visitor {
 	return nil
 }
 
-// Inspect traverses node and its children and calls f for each node.
-// Inspect skips a node's children when f returns false.
+// Inspect traverses node and its children and calls f for each node. Inspect skips a node's children when f returns false.
 func Inspect(node Node, f func(Node) bool) {
 	Walk(inspector(f), node)
 }
 
-// NodeAt returns the deepest AST node at the given position. The position
-// uses 0-based line and column numbers. NodeAt returns nil if no node
-// contains the position.
+// NodeAt returns the deepest AST node at the given position. The position uses 0-based line and column numbers. NodeAt returns nil if no node contains the position.
 //
 // This is the main way LSP queries map a cursor position to a node.
 func NodeAt(root Node, line, column uint32) Node {
@@ -57,13 +53,9 @@ func NodeAt(root Node, line, column uint32) Node {
 	return deepest
 }
 
-// PathTo returns the ancestor chain from root to the deepest node at pos.
-// Index 0 is the root. The last index is the deepest node. PathTo returns
-// nil if pos is outside root.
+// PathTo returns the ancestor chain from root to the deepest node at pos. Index 0 is the root. The last index is the deepest node. PathTo returns nil if pos is outside root.
 //
-// LSP handlers use PathTo to recover context. For example, a handler can
-// check if an Ident sits inside an Extends clause. It can also check if a
-// C4Path is a shorthand target.
+// LSP handlers use PathTo to recover context. For example, a handler can check if an Ident sits inside an Extends clause. It can also check if a C4Path is a shorthand target.
 func PathTo(root Node, line, column uint32) []Node {
 	target := Pos{Line: line, Column: column}
 	if !Contains(SpanOf(root), target) {
@@ -85,8 +77,7 @@ func pathTo(n Node, target Pos, path []Node) []Node {
 	return path
 }
 
-// children returns the structural children of a node in source order.
-// Update this function when you add a new node type.
+// children returns the structural children of a node in source order. Update this function when you add a new node type.
 func children(n Node) []Node {
 	switch n := n.(type) {
 	case *File:

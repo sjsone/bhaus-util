@@ -6,29 +6,25 @@ import (
 	"sort"
 )
 
-// SourceFile is one source-language input. Path is retained so importers can
-// group files into modules without performing their own filesystem access.
+// SourceFile is one source-language input. Path is retained so importers can group files into modules without performing their own filesystem access.
 type SourceFile struct {
 	Path    string
 	Content string
 }
 
-// GeneratedFile is one generated BHaus document. Path is relative to the
-// output directory.
+// GeneratedFile is one generated BHaus document. Path is relative to the output directory.
 type GeneratedFile struct {
 	Path    string
 	Content string
 }
 
-// SkippedFile describes an output that an importer deliberately did not
-// generate and gives the user-facing reason.
+// SkippedFile describes an output that an importer deliberately did not generate and gives the user-facing reason.
 type SkippedFile struct {
 	Path   string
 	Reason string
 }
 
-// Result contains both generated designs and packages deliberately skipped by
-// the importer.
+// Result contains both generated designs and packages deliberately skipped by the importer.
 type Result struct {
 	Files   []GeneratedFile
 	Skipped []SkippedFile
@@ -74,8 +70,7 @@ func (r *registry) available() []string {
 
 var defaultRegistry = newRegistry()
 
-// Register adds an importer to the default registry. Compiled-in languages
-// call this from init.
+// Register adds an importer to the default registry. Compiled-in languages call this from init.
 func Register(i Importer) { defaultRegistry.register(i) }
 
 // Get resolves a language name to its importer.

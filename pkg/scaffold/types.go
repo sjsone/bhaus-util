@@ -7,22 +7,17 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/ast"
 )
 
-// TypeMap describes how to render BHaus types for one target language. Simple maps
-// built-in type names to their target spelling. Unknown names pass through unchanged.
-// The format strings shape the compound types. Render applies each one recursively:
+// TypeMap describes how to render BHaus types for one target language. Simple maps built-in type names to their target spelling. Unknown names pass through unchanged. The format strings shape the compound types. Render applies each one recursively:
 //
 //	Array    one %s   e.g. "[]%s"      (verb-less "array" drops the element)
+//	Iterable one %s   e.g. "Iterable<%s>" (defaults to Array for existing YAML definitions)
 //	Optional one %s   e.g. "*%s"
 //	Union    two %s   e.g. "%s | %s"   (verb-less "any" drops both operands)
 //	Named    one %s   e.g. "%s"        (rendered from the type's simple name)
 //
-// A verb-less format string (no "%") returns literally. This lets a language without
-// a given construct collapse it (Go has no unions; PHP has no generic arrays).
+// A verb-less format string (no "%") returns literally. This lets a language without a given construct collapse it (Go has no unions; PHP has no generic arrays).
 //
-// Bits<N> is a bit width, not a nested type. It does not fit the %s-substitution
-// shape, so it renders through the Bits function instead. That function receives N
-// and picks the target spelling. For example, Go picks uint8/uint16/uint32/uint64 by
-// width. Languages without sized integers can ignore N and return a constant type.
+// Bits<N> is a bit width, not a nested type. It does not fit the %s-substitution shape, so it renders through the Bits function instead. That function receives N and picks the target spelling. For example, Go picks uint8/uint16/uint32/uint64 by width. Languages without sized integers can ignore N and return a constant type.
 type TypeMap struct {
 	Simple   map[string]string
 	Iterable string
@@ -33,8 +28,7 @@ type TypeMap struct {
 	Bits     func(width int) string
 }
 
-// Render turns a TypeRef into its target-language spelling, recursing through
-// nested array/optional/union nodes. A nil TypeRef renders as "".
+// Render turns a TypeRef into its target-language spelling, recursing through nested array/optional/union nodes. A nil TypeRef renders as "".
 func (m TypeMap) Render(t ast.TypeRef) string {
 	switch typ := t.(type) {
 	case nil:
@@ -67,9 +61,7 @@ func (m TypeMap) Render(t ast.TypeRef) string {
 	return ""
 }
 
-// apply substitutes args into a format string. It returns the format unchanged
-// when the format contains no verb. This lets a language collapse a construct it
-// lacks (e.g. Union: "any") without fmt appending %!(EXTRA ...) noise.
+// apply substitutes args into a format string. It returns the format unchanged when the format contains no verb. This lets a language collapse a construct it lacks (e.g. Union: "any") without fmt appending %!(EXTRA ...) noise.
 func apply(format string, args ...string) string {
 	if !strings.Contains(format, "%") {
 		return format
@@ -92,8 +84,7 @@ type ClassView struct {
 	Methods    []MethodView
 }
 
-// InterfaceView is the template data for a PROTOCOL (or STRUCT rendered as an
-// interface).
+// InterfaceView is the template data for a PROTOCOL (or STRUCT rendered as an interface).
 type InterfaceView struct {
 	Name       string
 	Properties []PropertyView

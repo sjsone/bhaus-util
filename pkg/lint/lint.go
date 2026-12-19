@@ -1,14 +1,6 @@
-// Package lint is the BHaus diagnostics engine. It is the single source of
-// truth for "what is a problem in a .bhaus document". It runs a set of rules
-// over an already-loaded set of parsed files. It returns diagnostics anchored
-// in one target file. Both the CLI (bhaus-util lint) and the language server
-// consume this package. This way, the editor and the command line never
-// disagree about what is wrong.
+// Package lint runs shared BHaus diagnostic rules for the CLI and language server over parsed files.
 //
-// The package depends only on pkg/ast, pkg/parser (via loader) and
-// pkg/analysis. It never imports glsp or pkg/lsp. It does not render output.
-// Spans stay 0-based. Consumers format them: the CLI converts to 1-based
-// text/JSON and the LSP converts to protocol ranges.
+// The package depends only on pkg/ast, pkg/parser (via loader) and pkg/analysis. It never imports glsp or pkg/lsp. It does not render output. Spans stay 0-based. Consumers format them: the CLI converts to 1-based text/JSON and the LSP converts to protocol ranges.
 package lint
 
 import (
@@ -33,8 +25,7 @@ func (s Severity) String() string {
 	return "error"
 }
 
-// Diagnostic is a single problem found in a document. Span is 0-based; this
-// matches the rest of the AST. Consumers convert it for display.
+// Diagnostic is a single problem found in a document. Span is 0-based; this matches the rest of the AST. Consumers convert it for display.
 type Diagnostic struct {
 	URI      string
 	Span     ast.Span
@@ -98,8 +89,7 @@ func Check(files map[string]*ast.File, targetURI string) []Diagnostic {
 	return diags
 }
 
-// HasError reports whether any diagnostic is error-severity. Consumers use it
-// to decide process exit codes.
+// HasError reports whether any diagnostic is error-severity. Consumers use it to decide process exit codes.
 func HasError(diags []Diagnostic) bool {
 	for _, d := range diags {
 		if d.Severity == Error {

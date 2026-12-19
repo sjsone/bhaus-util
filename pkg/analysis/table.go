@@ -59,17 +59,13 @@ func (t *SymbolTable) LookupSimple(name string) []Symbol {
 
 // LookupFull returns the symbol with the exact full name, if any.
 //
-// byFull is keyed by full name, so it collapses duplicate declarations
-// (last write wins). Use LookupAllFull to detect duplicates.
+// byFull is keyed by full name so it collapses duplicate declarations (last write wins). Use LookupAllFull to detect duplicates.
 func (t *SymbolTable) LookupFull(fullName string) (Symbol, bool) {
 	s, ok := t.byFull[fullName]
 	return s, ok
 }
 
-// LookupAllFull returns every symbol declared with the exact full name,
-// across all files, in declaration order. Unlike LookupFull, it does not
-// collapse duplicates. A result with len > 1 means the name has more than
-// one declaration.
+// LookupAllFull returns every symbol declared with the exact full name, across all files, in declaration order. Unlike LookupFull, it does not collapse duplicates. A result with len > 1 means the name has more than one declaration.
 func (t *SymbolTable) LookupAllFull(fullName string) []Symbol {
 	var out []Symbol
 	for _, s := range t.all {
@@ -96,8 +92,7 @@ func (t *SymbolTable) All() []Symbol {
 	return t.all
 }
 
-// Search returns symbols whose name or full name contains query
-// (case-insensitive substring).
+// Search returns symbols whose name or full name contains query (case-insensitive substring).
 func (t *SymbolTable) Search(query string) []Symbol {
 	if query == "" {
 		return nil

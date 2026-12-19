@@ -41,25 +41,15 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 
 	currentLine := lines[position.Line]
 
-	// Inside a functional intent ("> ..." line), the body is free prose. No
-	// keyword, type or symbol completion applies here. The function returns
-	// nothing in this case. A leading ">" (after optional indentation) is
-	// unambiguous: no other construct starts a line with it. Connection
-	// arrows live on "CONNECTION ..." lines, not here. This check tests the
-	// whole line, so it stays robust when the cursor sits at the end of the
-	// line while typing. An AST span test (half-open range) would miss that
-	// case.
+	// Intent lines contain free prose. Check the whole line so completion stays disabled at its end, beyond the half-open AST span.
 	if strings.HasPrefix(strings.TrimSpace(currentLine), ">") {
 		logger.Debugf("completion: cursor in functional intent, suppressing")
 		return []protocol.CompletionItem{}, nil
 	}
 
-	// Get the word prefix being typed (up to cursor position)
 	word := util.GetWordPrefixAtPosition(content, int(position.Line), int(position.Character))
 	wordLower := strings.ToLower(word)
 
-	// Determine what token comes before the current word prefix on this line.
-	// This gives us context: are we after OVERRIDE? After PUBLIC? Or at the start?
 	wordStartCol := int(position.Character) - len(word)
 	prevWord := lastWordBefore(currentLine, wordStartCol)
 	beforeWord := ""
@@ -73,8 +63,7 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 		return []protocol.CompletionItem{}, nil
 	}
 
-	// Detect whether we are inside a container body (CLASS/STRUCT/PROTOCOL)
-	// using the AST ancestor chain from PathTo.
+	// Detect whether we are inside a container body (CLASS/STRUCT/PROTOCOL) using the AST ancestor chain from PathTo.
 	insideContainer, containerType := false, ""
 	if file, ok := h.Files[uri]; ok && file != nil {
 		cursorLine := uint32(position.Line)
@@ -82,23 +71,17 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 		var found bool
 		insideContainer, containerType, found = detectContainerFromPath(path, cursorLine)
 		if !found {
-			// Blank lines between members fall outside every declaration's
-			// span, so PathTo won't see the enclosing container. Fall back to
-			// the nearest container declaration ending above the cursor.
+			// Blank lines between members fall outside every declaration's span so PathTo won't see the enclosing container. Fall back to the nearest container declaration ending above the cursor.
 			insideContainer, containerType = detectContainerInFile(file, cursorLine)
 		}
 	}
 
-	// A non-empty token beginning at column zero is necessarily document-level.
-	// Incomplete tokens are commonly absent from the AST, so the fallback above
-	// would otherwise treat them as members of the preceding structural type.
+	// A non-empty token beginning at column zero is necessarily document-level. Incomplete tokens are commonly absent from the AST so the fallback above would otherwise treat them as members of the preceding structural type.
 	if strings.TrimSpace(currentLine) != "" && len(currentLine) == len(strings.TrimLeft(currentLine, " \t")) {
 		insideContainer, containerType = false, ""
 	}
 
-	// At the first token of a line, only declaration-prefix keywords are valid.
-	// Return here so the unconditional type/symbol phase below cannot mix type
-	// names into declaration or member-prefix suggestions.
+	// At the first token of a line, only declaration-prefix keywords are valid. Return here so the unconditional type/symbol phase below cannot mix type names into declaration or member-prefix suggestions.
 	if beforeWord == "" {
 		var items []protocol.CompletionItem
 		if insideContainer {
@@ -125,14 +108,12 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 	var items []protocol.CompletionItem
 
 	if insideContainer {
-		// ── Inside a container body (member level) ──
 		switch prevWord {
 		case keyword.Override:
 			// After OVERRIDE: only visibility keywords are legal.
 			addKeywordCompletions(&items, word, wordLower, visibilityKeywords)
 		case keyword.Public, keyword.Private, keyword.Protected:
-			// After a completed visibility keyword, no more keywords apply.
-			// The user is typing a type or symbol name (added below).
+			// After a completed visibility keyword, no more keywords apply. The user is typing a type or symbol name (added below).
 		default:
 			// Start of a member line (or typing the first token).
 			addKeywordCompletions(&items, word, wordLower, visibilityKeywords)
@@ -142,25 +123,20 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 			}
 		}
 	} else {
-		// ── Top level ──
-		// IMPLEMENTS/EXTENDS on a class header line: suppress keywords.
-		// The user is typing a type name (protocol or class).
+		// IMPLEMENTS/EXTENDS on a class header line: suppress keywords. The user is typing a type name (protocol or class).
 		if !implementsContext && !extendsContext {
 			addKeywordCompletions(&items, word, wordLower, topLevelKeywords)
 		}
 	}
 
-	// Add built-in type completions. These are inline, so they need no indentation.
 	for t := range BuiltInTypes {
 		if word == "" || strings.HasPrefix(strings.ToLower(t), wordLower) {
 			items = append(items, builtInTypeCompletion(t, h.snippetSupport))
 		}
 	}
 
-	// Add symbol completions from the symbol table.
 	var symbols []analysis.Symbol
 	if word == "" {
-		// For an empty prefix, offer every declared symbol.
 		symbols = h.Table.All()
 	} else {
 		symbols = h.Table.Search(word)
@@ -182,7 +158,6 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 				continue
 			}
 			if word == "" || strings.HasPrefix(strings.ToLower(candidate), wordLower) {
-				// Deduplicate.
 				exists := false
 				for _, item := range items {
 					if item.InsertText != nil && *item.InsertText == candidate {
@@ -236,12 +211,7 @@ func builtInTypeCompletion(name string, snippetSupport bool) protocol.Completion
 	return item
 }
 
-// detectContainerFromPath checks whether the cursor is inside a
-// CLASS/STRUCT/PROTOCOL body using the AST ancestor chain from PathTo.
-// A container's own header line counts as top-level. This matches the old
-// line-scanning behavior. The function compares the cursor line against each
-// container's start line. The third return value reports whether the path
-// contains any container at all.
+// detectContainerFromPath checks whether the cursor is inside a CLASS/STRUCT/PROTOCOL body using the AST ancestor chain from PathTo. A container's own header line counts as top-level. This matches the old line-scanning behavior. The function compares the cursor line against each container's start line. The third return value reports whether the path contains any container at all.
 func detectContainerFromPath(path []ast.Node, line uint32) (inside bool, containerType string, found bool) {
 	for _, p := range slices.Backward(path) {
 		switch d := p.(type) {
@@ -285,9 +255,7 @@ func detectContainerInFile(file *ast.File, line uint32) (inside bool, containerT
 	return false, ""
 }
 
-// lastWordBefore returns the last complete word on the current line
-// before the given column, uppercased for easy comparison.
-// Returns "" if there is no word before the cursor prefix.
+// lastWordBefore returns the last complete word on the current line before the given column, uppercased for easy comparison. Returns "" if there is no word before the cursor prefix.
 func lastWordBefore(line string, col int) string {
 	if col <= 0 || col > len(line) {
 		return ""
@@ -300,9 +268,7 @@ func lastWordBefore(line string, col int) string {
 	return strings.ToUpper(words[len(words)-1])
 }
 
-// expectsMemberName reports whether the text before the current word is a
-// complete member prefix. Valid prefixes are a visibility modifier, optionally
-// preceded by OVERRIDE. The token following that prefix is a declaration name.
+// expectsMemberName reports whether the text before the current word is a complete member prefix. Valid prefixes are a visibility modifier, optionally preceded by OVERRIDE. The token following that prefix is a declaration name.
 func expectsMemberName(beforeWord string) bool {
 	fields := strings.Fields(beforeWord)
 	if len(fields) == 1 {
@@ -320,9 +286,7 @@ func isVisibilityKeyword(word string) bool {
 	return false
 }
 
-// addKeywordCompletions appends matching keyword completions to items. Insert
-// only the keyword: LSP clients replace the typed word while preserving text
-// before it, including indentation.
+// addKeywordCompletions appends matching keyword completions to items. Insert only the keyword: LSP clients replace the typed word while preserving text before it, including indentation.
 func addKeywordCompletions(items *[]protocol.CompletionItem, word, wordLower string, keywords []string) {
 	for _, kw := range keywords {
 		if word == "" || strings.HasPrefix(strings.ToLower(kw), wordLower) {

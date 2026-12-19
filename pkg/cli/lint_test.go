@@ -78,8 +78,7 @@ func TestRenderJSONEmptyIsArray(t *testing.T) {
 	}
 }
 
-// withStdout redirects os.Stdout for the duration of f.
-// This stops exit-code tests from polluting test output.
+// withStdout redirects os.Stdout for the duration of f. This stops exit-code tests from polluting test output.
 func withStdout(t *testing.T, f func()) {
 	t.Helper()
 	orig := os.Stdout

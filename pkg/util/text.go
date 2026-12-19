@@ -1,5 +1,4 @@
-// Package util provides zero-dependency shared utilities for text manipulation
-// and URI handling. The LSP server and the CLI both use this package.
+// Package util provides zero-dependency shared utilities for text manipulation and URI handling. The LSP server and the CLI both use this package.
 package util
 
 import (
@@ -7,9 +6,7 @@ import (
 	"strings"
 )
 
-// GetWordAtPosition extracts the word at a given line/column position.
-// Includes '/' in word characters for contextual paths like Domain/Entity/User.
-// Returns empty string if the position is out of bounds.
+// GetWordAtPosition extracts the word at a given line/column position. Includes '/' in word characters for contextual paths like Domain/Entity/User. Returns empty string if the position is out of bounds.
 func GetWordAtPosition(content string, line, col int) string {
 	lines := strings.Split(content, "\n")
 	if line < 0 || line >= len(lines) {
@@ -51,9 +48,7 @@ func GetWordAtPosition(content string, line, col int) string {
 	return currentLine[start:end]
 }
 
-// GetWordPrefixAtPosition extracts the word prefix up to (but not including) col.
-// Completion uses this to get the text the user has typed so far.
-// It does not include '/'. Use it only for completion prefixes.
+// GetWordPrefixAtPosition extracts the word prefix up to (but not including) col. Completion uses this to get the text the user has typed so far. It does not include '/'. Use it only for completion prefixes.
 func GetWordPrefixAtPosition(content string, line, col int) string {
 	lines := strings.Split(content, "\n")
 	if line < 0 || line >= len(lines) {

@@ -22,12 +22,7 @@ func (h *Handler) TextDocumentDidOpen(context *glsp.Context, params *protocol.Di
 func (h *Handler) TextDocumentDidChange(context *glsp.Context, params *protocol.DidChangeTextDocumentParams) error {
 	uri := string(params.TextDocument.URI)
 
-	// glsp decodes each content change into a concrete struct value, never a
-	// map. Full-document sync (what this server registers) produces
-	// TextDocumentContentChangeEventWhole. Ranged edits produce
-	// TextDocumentContentChangeEvent. The code must type-switch on those
-	// types. A type assertion to map[string]any would silently match
-	// nothing. Then the document would never be reparsed after an edit.
+	// glsp decodes changes into TextDocumentContentChangeEventWhole or TextDocumentContentChangeEvent structs; asserting map[string]any would silently discard edits.
 	var content string
 	var found bool
 	for _, change := range params.ContentChanges {
@@ -39,10 +34,7 @@ func (h *Handler) TextDocumentDidChange(context *glsp.Context, params *protocol.
 		}
 	}
 	if !found {
-		// No usable change payload. Leave the current state untouched instead
-		// of wiping the document to empty. (An intentionally cleared file
-		// still arrives as a Whole change with Text == "". In that case
-		// found is true.)
+		// Ignore missing change payloads. An intentional empty document still sets found through a Whole change.
 		logger.Debugf("didChange: %s had no usable content change; ignoring", uri)
 		return nil
 	}

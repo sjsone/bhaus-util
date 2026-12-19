@@ -62,9 +62,7 @@ func (c *Converter) typeRefInner(n *tree_sitter.Node) ast.TypeRef {
 	return nil
 }
 
-// bitWidth converts a "bit_width" node (a bare integer literal) into an
-// ast.BitWidth. The grammar's /\d+/ pattern guarantees valid digits. A parse
-// error therefore cannot happen for a well-formed node.
+// bitWidth converts a "bit_width" node (a bare integer literal) into an ast.BitWidth. The grammar's /\d+/ pattern guarantees valid digits. A parse error therefore cannot happen for a well-formed node.
 func (c *Converter) bitWidth(n *tree_sitter.Node) *ast.BitWidth {
 	if n == nil {
 		return nil

@@ -61,8 +61,7 @@ func handleLint(args []string) int {
 	return 0
 }
 
-// renderText prints diagnostics as "path:line:col: severity: message [rule]"
-// with 1-based positions, followed by a summary. A clean file prints "ok".
+// renderText prints diagnostics as "path:line:col: severity: message [rule]" with 1-based positions, followed by a summary. A clean run prints "ok".
 func renderText(w io.Writer, diags []lint.Diagnostic) {
 	if len(diags) == 0 {
 		fmt.Fprintln(w, "ok")
@@ -83,8 +82,7 @@ func renderText(w io.Writer, diags []lint.Diagnostic) {
 	fmt.Fprintf(w, "\n%s, %s\n", plural(errs, "error"), plural(warns, "warning"))
 }
 
-// jsonDiagnostic is the stable JSON shape for machine consumers. Positions are
-// 1-based to match the text output and common linter conventions.
+// jsonDiagnostic is the stable JSON shape for machine consumers. Positions are 1-based to match the text output and common linter conventions.
 type jsonDiagnostic struct {
 	File     string `json:"file"`
 	Line     uint32 `json:"line"`
@@ -94,8 +92,7 @@ type jsonDiagnostic struct {
 	Message  string `json:"message"`
 }
 
-// renderJSON prints diagnostics as a JSON array (always an array, even when
-// empty) so consumers can parse a stable shape.
+// renderJSON prints diagnostics as a JSON array (always an array, even when empty) so consumers can parse a stable shape.
 func renderJSON(w io.Writer, diags []lint.Diagnostic) error {
 	out := make([]jsonDiagnostic, 0, len(diags))
 	for _, d := range diags {

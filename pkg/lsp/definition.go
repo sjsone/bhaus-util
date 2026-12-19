@@ -19,7 +19,6 @@ func (h *Handler) TextDocumentDefinition(context *glsp.Context, params *protocol
 		return nil, nil
 	}
 
-	// Quick check: is the word a built-in type? Skip if so
 	if content, ok := h.Documents[uri]; ok {
 		word := util.GetWordAtPosition(content, int(line), int(col))
 		logger.Debugf("definition: word=%q", word)
@@ -38,10 +37,7 @@ func (h *Handler) TextDocumentDefinition(context *glsp.Context, params *protocol
 		logger.Debugf("definition: resolved %s %q in %s", sym.Kind, sym.Name, sym.URI)
 	}
 
-	// When the client supports it, return LocationLink[] with an origin
-	// selection range covering the whole name under the cursor (e.g. the
-	// entire "Base/Bla"). This makes cmd+click highlight the full name, not
-	// just one token.
+	// When the client supports it, return LocationLink[] with an origin selection range covering the whole name under the cursor (e.g. the entire "Base/Bla"). This makes cmd+click highlight the full name, not just one token.
 	if h.definitionLinkSupport {
 		origin := spanToRange(originSpan)
 		links := make([]protocol.LocationLink, 0, len(syms))

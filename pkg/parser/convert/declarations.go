@@ -44,15 +44,13 @@ func (c *Converter) comment(n *tree_sitter.Node) *ast.Comment {
 	return &ast.Comment{Base: c.spanOf(n), Text: strings.TrimSpace(text)}
 }
 
-// functionalIntent converts a "> ..." intent line, storing the text without
-// the leading ">".
+// functionalIntent converts a "> ..." intent line, storing the text without the leading ">".
 func (c *Converter) functionalIntent(n *tree_sitter.Node) *ast.FunctionalIntent {
 	text := strings.TrimPrefix(c.text(n), ">")
 	return &ast.FunctionalIntent{Base: c.spanOf(n), Text: strings.TrimSpace(text)}
 }
 
-// intents collects every functional_intent child of a member/function node,
-// in source order.
+// intents collects every functional_intent child of a member/function node, in source order.
 func (c *Converter) intents(n *tree_sitter.Node) []*ast.FunctionalIntent {
 	var out []*ast.FunctionalIntent
 	for i := uint(0); i < n.ChildCount(); i++ {
@@ -65,10 +63,7 @@ func (c *Converter) intents(n *tree_sitter.Node) []*ast.FunctionalIntent {
 
 // ── Structural declarations ──────────────────────────────────────────────────
 
-// classDecl converts a CLASS declaration. The first contextual_name is the
-// class name. EXTENDS takes a single contextual_name. IMPLEMENTS wraps a
-// comma-separated implements_list. The implements_list's children are
-// contextual_name nodes.
+// classDecl converts a CLASS declaration. The first contextual_name is the class name. EXTENDS takes a single contextual_name. IMPLEMENTS wraps a comma-separated implements_list. The implements_list's children are contextual_name nodes.
 func (c *Converter) classDecl(n *tree_sitter.Node) *ast.ClassDecl {
 	d := &ast.ClassDecl{
 		Base:       c.spanOf(n),

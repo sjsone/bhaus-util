@@ -22,12 +22,10 @@ type Handler struct {
 	// the client capabilities during Initialize.
 	definitionLinkSupport bool
 
-	// snippetSupport records whether completion insert text may use LSP snippet
-	// syntax such as Array[$0]. Set from client capabilities at Initialize.
+	// snippetSupport records whether completion insert text may use LSP snippet syntax such as Array[$0]. Set from client capabilities at Initialize.
 	snippetSupport bool
 }
 
-// NewHandler creates a new LSP handler
 func NewHandler() *Handler {
 	handler := &Handler{
 		Documents: make(map[string]string),

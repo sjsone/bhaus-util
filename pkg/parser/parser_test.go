@@ -203,10 +203,7 @@ FUNCTION greet(name: String): String
 	}
 }
 
-// TestParseC4NestingWithComments guards against a nesting bug. Comments
-// between sibling C4 containers could break the nesting. That popped later
-// containers out of the system. Then their qualified names, such as
-// MailSystem.MTA, never resolved.
+// TestParseC4NestingWithComments guards against a nesting bug. Comments between sibling C4 containers could break the nesting. That popped later containers out of the system. Then their qualified names, such as MailSystem.MTA, never resolved.
 func TestParseC4NestingWithComments(t *testing.T) {
 	content := `VERSION 0.4
 SYSTEM MailSystem "Backend":
@@ -409,11 +406,7 @@ STRUCT Test:
 	}
 }
 
-// TestReparseAfterEditKeepsPositions guards against stale tree-sitter node
-// positions after an edit. The LSP reuses a single Cache across two parses
-// of the same URI on didChange. An edit that inserts a line at the top must
-// shift every declaration's reported position down. Otherwise position-based
-// features like go-to-definition break.
+// TestReparseAfterEditKeepsPositions guards against stale tree-sitter node positions after an edit. The LSP reuses a single Cache across two parses of the same URI on didChange. An edit that inserts a line at the top must shift every declaration's reported position down. Otherwise position-based features like go-to-definition break.
 func TestReparseAfterEditKeepsPositions(t *testing.T) {
 	cache := NewCache()
 	defer cache.Close()
@@ -480,9 +473,7 @@ SYSTEM S:
 		t.Fatalf("expected no parse errors, got %d: %+v", len(file.Errors), file.Errors)
 	}
 
-	// The parser collects every comment in source order, regardless of
-	// nesting depth. It strips the leading "#" and surrounding whitespace
-	// from each comment.
+	// The parser collects every comment in source order, regardless of nesting depth. It strips the leading "#" and surrounding whitespace from each comment.
 	want := []string{
 		"top-level comment",
 		"nested member comment",
@@ -498,8 +489,7 @@ SYSTEM S:
 		}
 	}
 
-	// Nested comments must not leak into declaration members. The struct has
-	// exactly one real member (id), not a phantom member for its comment.
+	// Nested comments must not leak into declaration members. The struct has exactly one real member (id), not a phantom member for its comment.
 	sd, ok := file.Decls[1].(*ast.StructDecl)
 	if !ok {
 		t.Fatalf("expected *StructDecl at index 1, got %T", file.Decls[1])

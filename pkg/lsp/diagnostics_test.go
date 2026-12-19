@@ -118,7 +118,6 @@ func TestCleanFileClearsDiagnostics(t *testing.T) {
 	ctx := capturePublish(&got)
 
 	uri := "file:///m.bhaus"
-	// Start broken so there is something to clear.
 	broken := "VERSION 0.4\nSTRUCT S:\n    PUBLIC x: Missing/Type\n"
 	if err := h.TextDocumentDidOpen(ctx, &protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{URI: protocol.DocumentUri(uri), Text: broken},

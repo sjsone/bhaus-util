@@ -1,8 +1,7 @@
 // Package ast defines the abstract syntax tree for BHaus documents.
 package ast
 
-// TypeRef is a type annotation in the syntax tree.
-// All concrete type nodes implement this interface.
+// TypeRef is a type annotation in the syntax tree. All concrete type nodes implement this interface.
 type TypeRef interface {
 	Node
 	typeRefNode()
@@ -16,10 +15,7 @@ type SimpleType struct {
 
 func (*SimpleType) typeRefNode() {}
 
-// NamedType is a reference to a user-defined type by contextual name.
-// In the AST, every user type reference is a NamedType that wraps a QualifiedName.
-// This differs from a QualifiedName in declaration position. The difference
-// makes precise reference finding possible.
+// NamedType is a reference to a user-defined type by contextual name. In the AST, every user type reference is a NamedType that wraps a QualifiedName. This differs from a QualifiedName in declaration position. The difference makes precise reference finding possible.
 type NamedType struct {
 	Base
 	Name *QualifiedName

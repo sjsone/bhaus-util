@@ -10,9 +10,7 @@ import (
 func (h *Handler) Initialize(context *glsp.Context, params *protocol.InitializeParams) (any, error) {
 	logger.Info("initialize: starting BHaus language server")
 
-	// Remember whether the client accepts LocationLink[] from definition.
-	// This lets the server send an origin selection range covering the
-	// whole qualified name.
+	// Remember whether the client accepts LocationLink[] from definition. This lets the server send an origin selection range covering the whole qualified name.
 	if td := params.Capabilities.TextDocument; td != nil && td.Definition != nil && td.Definition.LinkSupport != nil {
 		h.definitionLinkSupport = *td.Definition.LinkSupport
 		logger.Debugf("initialize: client definition linkSupport=%t", h.definitionLinkSupport)
@@ -22,7 +20,6 @@ func (h *Handler) Initialize(context *glsp.Context, params *protocol.InitializeP
 		logger.Debugf("initialize: client completion snippetSupport=%t", h.snippetSupport)
 	}
 
-	// Store the workspace root URI
 	if params.RootURI != nil {
 		h.RootURI = string(*params.RootURI)
 		logger.Infof("initialize: workspace root %s", h.RootURI)
@@ -32,7 +29,6 @@ func (h *Handler) Initialize(context *glsp.Context, params *protocol.InitializeP
 		logger.Infof("initialize: workspace root (from rootPath) %s", h.RootURI)
 	}
 
-	// Create server capabilities
 	triggerChars := []string{" ", "\n", "."}
 	capabilities := protocol.ServerCapabilities{
 		TextDocumentSync:        protocol.TextDocumentSyncKindFull, // Full sync
@@ -69,7 +65,6 @@ func (h *Handler) Shutdown(context *glsp.Context) error {
 
 // SetTrace handles the $/setTrace notification
 func (h *Handler) SetTrace(context *glsp.Context, params *protocol.SetTraceParams) error {
-	// Trace configuration is not implemented. The server handles the
-	// notification anyway, to avoid errors.
+	// Trace configuration is not implemented. The server handles the notification anyway, to avoid errors.
 	return nil
 }

@@ -12,8 +12,7 @@ type refSite struct {
 	uri  string
 }
 
-// walkFile performs a single semantic traversal of a file. It emits
-// declared symbols and reference sites. Either callback may be nil.
+// walkFile performs a single semantic traversal of a file. It emits declared symbols and reference sites. Either callback may be nil.
 func walkFile(
 	file *ast.File,
 	uri string,

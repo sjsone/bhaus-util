@@ -20,8 +20,7 @@ import (
 
 func init() { importer.Register(goImporter{}) }
 
-// goImporter extracts one BHaus document per Go package. It deliberately uses
-// the standard Go syntax tree instead of regular expressions.
+// goImporter extracts one BHaus document per Go package using the standard Go AST.
 type goImporter struct{}
 
 func (goImporter) Language() string     { return "go" }
@@ -257,8 +256,7 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
 			}
 		}
 	}
-	// Attach methods after every type has been collected. Go permits methods and
-	// their receiver type to live in different files in either lexical order.
+	// Attach methods after every type has been collected. Go permits methods and their receiver type to live in different files in either lexical order.
 	for _, source := range pkg.files {
 		for _, decl := range source.file.Decls {
 			fn, ok := decl.(*goast.FuncDecl)

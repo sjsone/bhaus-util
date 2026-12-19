@@ -40,8 +40,7 @@ func (c *Converter) protocolMember(n *tree_sitter.Node) ast.ProtocolMember {
 	return nil
 }
 
-// keywordIdentifiers lists words that tree-sitter may emit as identifier
-// tokens during error recovery. These words are keywords, not member names.
+// keywordIdentifiers lists words that tree-sitter may emit as identifier tokens during error recovery. These words are keywords, not member names.
 var keywordIdentifiers = map[string]bool{
 	keyword.Function:   true,
 	keyword.Enum:       true,
@@ -59,20 +58,14 @@ var keywordIdentifiers = map[string]bool{
 	keyword.Protected:  true,
 }
 
-// buildMember converts a member node into a *ast.PropertyMember or a
-// *ast.MethodMember. The presence of a "(" child distinguishes the two.
-// buildMember returns nil if the member is malformed beyond recovery.
-// allowOverride controls whether buildMember honors the OVERRIDE keyword.
-// Only CLASS members allow OVERRIDE.
+// buildMember converts a member node into a *ast.PropertyMember or a *ast.MethodMember. The presence of a "(" child distinguishes the two. buildMember returns nil if the member is malformed beyond recovery. allowOverride controls whether buildMember honors the OVERRIDE keyword. Only CLASS members allow OVERRIDE.
 func (c *Converter) buildMember(n *tree_sitter.Node, allowOverride bool) any {
 	visNode := findChildByKind(n, "visibility")
 	if visNode == nil {
 		return nil // no visibility: malformed member, reported as a syntax error
 	}
 
-	// Name is the first non-keyword identifier directly under the member.
-	// Parameter identifiers do not qualify. They nest inside parameter
-	// nodes, not directly under the member.
+	// Name is the first non-keyword identifier directly under the member. Parameter identifiers do not qualify. They nest inside parameter nodes, not directly under the member.
 	var name *tree_sitter.Node
 	for i := uint(0); i < n.ChildCount(); i++ {
 		child := n.Child(i)
@@ -139,9 +132,7 @@ func (c *Converter) buildMember(n *tree_sitter.Node, allowOverride bool) any {
 	return prop
 }
 
-// parameter converts a parameter node. A parameter node is either an
-// unnamed type ("Request") or a named parameter ("name: Type"). parameter
-// returns nil if the type is missing.
+// parameter converts a parameter node. A parameter node is either an unnamed type ("Request") or a named parameter ("name: Type"). parameter returns nil if the type is missing.
 func (c *Converter) parameter(n *tree_sitter.Node) *ast.Parameter {
 	t := findChildByKind(n, "type")
 	if t == nil {

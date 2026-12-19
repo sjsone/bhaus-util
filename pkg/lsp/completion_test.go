@@ -12,15 +12,7 @@ func TestTextDocumentCompletion(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/example.bhaus")
 
-	// Layout:
-	// Line 0: CLASS TestClass:
-	// Line 1:     PUBLIC test(): String
-	// Line 2:     PRIVATE count: Integer
-	// Line 3: (empty, inside CLASS body)
-	// Line 4: STRUCT TestStruct:
-	// Line 5: (empty, inside STRUCT body)
-	// Line 6: PROTOCOL TestProtocol:
-	// Line 7:     PUBLIC handle(Event)
+	// Layout: Line 0: CLASS TestClass: Line 1:     PUBLIC test(): String Line 2:     PRIVATE count: Integer Line 3: (empty, inside CLASS body) Line 4: STRUCT TestStruct: Line 5: (empty, inside STRUCT body) Line 6: PROTOCOL TestProtocol: Line 7:     PUBLIC handle(Event)
 	testContent := `CLASS TestClass:
     PUBLIC test(): String
     PRIVATE count: Integer
@@ -134,8 +126,7 @@ PROTOCOL TestProtocol:
 					if item.Label == tt.expectLabel {
 						found = true
 
-						// The client replaces only the typed word. Including the
-						// existing indentation here would duplicate it in Zed.
+						// The client replaces only the typed word. Including the existing indentation here would duplicate it in Zed.
 						if tt.name == "indented PU should insert only PUBLIC" && item.InsertText != nil {
 							insertText := *item.InsertText
 							if insertText != "PUBLIC" {
@@ -157,16 +148,12 @@ PROTOCOL TestProtocol:
 	}
 }
 
-// TestCompletionAfterOverride verifies that after OVERRIDE the completions
-// list only visibility keywords. It also verifies that PROTOCOL (a top-level
-// keyword) does not appear inside a container body.
+// TestCompletionAfterOverride verifies that after OVERRIDE the completions list only visibility keywords. It also verifies that PROTOCOL (a top-level keyword) does not appear inside a container body.
 func TestCompletionAfterOverride(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/override.bhaus")
 
-	// Line 0: CLASS MyService:
-	// Line 1:     OVERRIDE PR          ← cursor at end of "PR"
-	// Line 2:     PUBLIC doWork()
+	// Line 0: CLASS MyService: Line 1:     OVERRIDE PR          ← cursor at end of "PR" Line 2:     PUBLIC doWork()
 	content := `CLASS MyService:
     OVERRIDE PR
     PUBLIC doWork(): Boolean

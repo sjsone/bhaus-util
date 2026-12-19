@@ -1,11 +1,6 @@
-// Package cli implements the bhaus-util command-line interface: argument
-// dispatch, the individual subcommands (lint, scaffold, ls) and log setup.
+// Package cli implements bhaus-util command dispatch, subcommands and log setup.
 //
-// The package owns all of the CLI's domain logic. This keeps
-// cmd/bhaus-util/main.go a thin shim. Handlers return a process exit code.
-// They do not call os.Exit directly. Run is the single owner of the process
-// lifecycle. This design keeps the subcommands testable, since tests can
-// call them without terminating the test binary.
+// Handlers return exit codes instead of terminating the process so they can be called from tests.
 package cli
 
 import (
@@ -17,9 +12,7 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/version"
 )
 
-// Run dispatches args to a subcommand. args must start with the program
-// name (i.e. os.Args). Run returns the process exit code. main should pass
-// the result straight to os.Exit.
+// Run dispatches args to a subcommand. args must start with the program name (i.e. os.Args). Run returns the process exit code. main should pass the result straight to os.Exit.
 func Run(args []string) int {
 	if len(args) < 2 {
 		printUsage()
@@ -59,13 +52,11 @@ func Run(args []string) int {
 	}
 }
 
-// isHelpFlag reports whether an argument is a request for help.
 func isHelpFlag(arg string) bool {
 	return arg == "-h" || arg == "--help" || arg == "help"
 }
 
-// helpFor prints the detailed help for a single subcommand. It backs
-// `bhaus-util help <command>` (equivalent to `bhaus-util <command> --help`).
+// helpFor prints the detailed help for a single subcommand. It backs `bhaus-util help <command>` (equivalent to `bhaus-util <command> --help`).
 func helpFor(command string) int {
 	switch command {
 	case "lint":
@@ -86,12 +77,9 @@ func helpFor(command string) int {
 	return 0
 }
 
-// printUsage prints the top-level overview: what the tool is, the command map,
-// and worked examples. Per-command flag detail lives in each subcommand's own
-// usage (run `bhaus-util <command> --help`). This keeps the overview a
-// scannable index.
+// printUsage prints the command overview and examples; each subcommand provides its own flag help.
 func printUsage() {
-	fmt.Printf(`bhaus-util — tooling for the BHaus modelling language
+	fmt.Printf(`bhaus-util: tooling for the BHaus modelling language
 
 Parses .bhaus files into a typed AST and drives everything built on it: the
 editor language server, linting, source importing and target-language scaffolding.

@@ -55,11 +55,11 @@ It is a design document, not source code.
 
 The tools read these declarations:
 
-- **Simple types** — `String`, `Integer`, `Float`, `Boolean`, `Bits<N>` and
+- **Simple types**: `String`, `Integer`, `Float`, `Boolean`, `Bits<N>` and
   more.
-- **Structural types** — `STRUCT`, `PROTOCOL` and `CLASS`.
-- **Functions** — top-level `FUNCTION` and methods on a structural type.
-- **C4 model** — `SYSTEM`, `CONTAINER`, `COMPONENT` and `CONNECTION`.
+- **Structural types**: `STRUCT`, `PROTOCOL` and `CLASS`.
+- **Functions**: top-level `FUNCTION` and methods on a structural type.
+- **C4 model**: `SYSTEM`, `CONTAINER`, `COMPONENT` and `CONNECTION`.
 
 For the full grammar, read the language specification in the `bhaus/` directory.
 
@@ -84,9 +84,9 @@ The server gives these editor features:
 
 Flags:
 
-- `--log-file <path>` — write logs to this file.
-- `--log-verbosity <int>` — set the log level. `0` is Notice, `1` is Info, `2`
-  is Debug, and `-4` turns logging off.
+- `--log-file <path>`: write logs to this file.
+- `--log-verbosity <int>`: set the log level. `0` is Notice, `1` is Info, `2`
+  is Debug and `-4` turns logging off.
 
 ```bash
 ./bin/bhaus-util ls --log-file /tmp/bhaus-util.log --log-verbosity 1
@@ -170,7 +170,7 @@ source, using the Go or Swift importer when applicable.
 ./bin/bhaus-util skill install bhaus --dir ./.claude/skills
 ```
 
-The skills are embedded in the binary, so installing one only copies files. It
+The skills are embedded in the binary so installing one only copies files. It
 needs no network access.
 
 ### Version
@@ -190,10 +190,10 @@ reports `dev`.
 
 Package version exposes the build identity of the bhaus toolchain.
 
-Version and Commit are overwritten at link time by the release build, so this
+Version and Commit are overwritten at link time by the release build so this
 package must stay a stdlib-only leaf: both pkg/cli (for the `version`
 subcommand) and pkg/lsp (for the LSP ServerInfo handshake) read it, which is
-why the values do not live in package main — an -X flag aimed at main cannot
+why the values do not live in package main: an -X flag aimed at main cannot
 reach either of them.
 
 ```bash

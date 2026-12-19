@@ -11,9 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// yamlDef is the on-disk definition of a third-party language. The Go engine does
-// the recursive type mapping, driven by Types/Formats. It then hands the templates
-// a view model whose types are already rendered strings.
+// yamlDef is the on-disk definition of a third-party language. The Go engine does the recursive type mapping, driven by Types/Formats. It then hands the templates a view model whose types are already rendered strings.
 type yamlDef struct {
 	Lang      string            `yaml:"language"`
 	Extension string            `yaml:"file_extension"` // output file extension (default: language name)
@@ -22,8 +20,7 @@ type yamlDef struct {
 	Templates map[string]string `yaml:"templates"` // keys: class, protocol, struct, function, enum
 }
 
-// yamlFormats holds the compound-type and parameter format strings. Type formats
-// feed TypeMap. Param and ParamSep control parameter-list rendering.
+// yamlFormats holds the compound-type and parameter format strings. Type formats feed TypeMap. Param and ParamSep control parameter-list rendering.
 type yamlFormats struct {
 	Array    string `yaml:"array"`
 	Iterable string `yaml:"iterable"`
@@ -34,8 +31,7 @@ type yamlFormats struct {
 	ParamSep string `yaml:"param_sep"` // default ", "
 }
 
-// yamlScaffolder wraps a parsed yamlDef so a data-driven language satisfies the
-// same Scaffolder interface as the compiled-in languages.
+// yamlScaffolder wraps a parsed yamlDef so a data-driven language satisfies the same Scaffolder interface as the compiled-in languages.
 type yamlScaffolder struct {
 	lang     string
 	ext      string
@@ -98,8 +94,7 @@ func loadYAMLDef(data []byte) (Scaffolder, error) {
 	}, nil
 }
 
-// LoadDir loads every *.yaml / *.yml definition in dir. A missing directory yields
-// no scaffolders and no error, so an absent template dir is not fatal.
+// LoadDir loads every *.yaml / *.yml definition in dir. A missing directory yields no scaffolders and no error, so an absent template dir is not fatal.
 func LoadDir(dir string) ([]Scaffolder, error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -236,8 +231,7 @@ func (s *yamlScaffolder) propertyView(p *ast.PropertyMember) PropertyView {
 	}
 }
 
-// params builds the structured parameter list and its pre-joined rendering using
-// the definition's param format (%[1]s = name, %[2]s = type) and separator.
+// params builds the structured parameter list and its pre-joined rendering using the definition's param format (%[1]s = name, %[2]s = type) and separator.
 func (s *yamlScaffolder) params(params []*ast.Parameter) ([]ParamView, string) {
 	list := make([]ParamView, len(params))
 	parts := make([]string, len(params))

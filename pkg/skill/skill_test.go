@@ -55,8 +55,6 @@ func TestGetAvailableSkillsBundlesBhaus(t *testing.T) {
 	}
 }
 
-// TestGetAvailableSkillsBundlesBhausImport guards the import-direction skill
-// (source code -> .bhaus), which ships alongside the bhaus skill.
 func TestGetAvailableSkillsBundlesBhausImport(t *testing.T) {
 	s := find(t, "bhaus-import")
 
@@ -98,8 +96,7 @@ func TestGetAvailableSkillsBundlesBhausImport(t *testing.T) {
 	}
 }
 
-// TestInstallSkillPreservesLayout is the guard for the "copy the whole skill
-// folder, not just the file" behavior: nested paths must survive the copy.
+// TestInstallSkillPreservesLayout is the guard for the "copy the whole skill folder, not just the file" behavior: nested paths must survive the copy.
 func TestInstallSkillPreservesLayout(t *testing.T) {
 	dir := t.TempDir()
 	s := find(t, "bhaus")
@@ -150,8 +147,6 @@ func TestInstallSkillOverwritesExistingFile(t *testing.T) {
 	}
 }
 
-// TestInstallSkillReportsUncreatableTarget proves the error is returned rather
-// than swallowed: nothing can be created underneath a regular file.
 func TestInstallSkillReportsUncreatableTarget(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "not-a-dir")
 	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {

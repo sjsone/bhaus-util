@@ -15,10 +15,7 @@ import (
 
 func init() { scaffold.Register(goScaffolder{}) }
 
-// goScaffolder emits rough Go source. Visibility maps to name casing, because Go
-// has no visibility keyword. Unions collapse to any, because Go has no sum types.
-// It creates folder paths that mirror the fully-qualified name (e.g.,
-// "Domain/Entity/User" -> package domain/entity, file domain/entity/user.go).
+// goScaffolder emits rough Go source. Visibility maps to name casing, because Go has no visibility keyword. Unions collapse to any, because Go has no sum types. It creates folder paths that mirror the fully-qualified name (e.g., "Domain/Entity/User" -> package domain/entity, file domain/entity/user.go).
 type goScaffolder struct{}
 
 func (goScaffolder) Language() string { return "go" }
@@ -80,10 +77,7 @@ func (s goScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, erro
 	return files, nil
 }
 
-// goNamespaceAndPath splits a qualified name into its Go package name (the last
-// directory segment), type name (the last segment) and file path (segment directories
-// + "name.go"). For a single-segment name, the package is empty and the file is "name.go"
-// at the root.
+// goNamespaceAndPath splits a qualified name into its Go package name (the last directory segment), type name (the last segment) and file path (segment directories + "name.go"). For a single-segment name, the package is empty and the file is "name.go" at the root.
 func goNamespaceAndPath(qn *ast.QualifiedName) (pkg, name, path string) {
 	segs := qn.Segments
 	name = segs[len(segs)-1].Name
@@ -105,10 +99,7 @@ func goNamespaceAndPath(qn *ast.QualifiedName) (pkg, name, path string) {
 	return pkg, name, path
 }
 
-// goPackageName returns the Go package name from a qualified name.
-// For multi-segment names (e.g., "Domain/Entity/User"), the package name is the
-// last directory segment in lowercase ("entity"). For single-segment names, it
-// returns the lowercase name.
+// goPackageName returns the Go package name from a qualified name. For multi-segment names (e.g., "Domain/Entity/User"), the package name is the last directory segment in lowercase ("entity"). For single-segment names, it returns the lowercase name.
 func goPackageName(qn *ast.QualifiedName) string {
 	segs := qn.Segments
 	if len(segs) == 0 {
@@ -121,8 +112,7 @@ func goPackageName(qn *ast.QualifiedName) string {
 	return strings.ToLower(segs[len(segs)-2].Name)
 }
 
-// goMemberTypes gathers every type referenced by a member set (property types,
-// method parameter types, method return types).
+// goMemberTypes gathers every type referenced by a member set (property types, method parameter types, method return types).
 func goMemberTypes(ms []ast.ClassMember) []ast.TypeRef {
 	var types []ast.TypeRef
 	for _, m := range ms {
@@ -148,9 +138,7 @@ func goAddTypeImports(set map[string]struct{}, currentPkg string, types []ast.Ty
 	}
 }
 
-// goAddQN records qn as an import in set when it is a qualified name in a
-// package other than currentPkg. Single-segment (same package or stdlib) and
-// same-package names need no import.
+// goAddQN records qn as an import in set when it is a qualified name in a package other than currentPkg. Single-segment (same package or stdlib) and same-package names need no import.
 func goAddQN(set map[string]struct{}, currentPkg string, qn *ast.QualifiedName) {
 	if qn == nil || !qn.IsPath() {
 		return
@@ -258,9 +246,7 @@ func (s goScaffolder) emitHeader(pkg string, imports []string) string {
 	} else {
 		b.WriteString("package main\n\n")
 	}
-	// Note: We collect imports but don't render them yet to avoid breaking
-	// existing behavior. Cross-package type references will need to be
-	// qualified in a future update.
+	// Note: We collect imports but don't render them yet to avoid breaking existing behavior. Cross-package type references will need to be qualified in a future update.
 	_ = imports
 	return b.String()
 }
@@ -313,8 +299,7 @@ func (goScaffolder) emitFunc(w io.Writer, name string, params []*ast.Parameter, 
 	fmt.Fprint(w, "\tpanic(\"not implemented\")\n}\n\n")
 }
 
-// goParams renders a comma-separated parameter list. Nameless params (common in
-// protocols) render as their type alone.
+// goParams renders a comma-separated parameter list. Nameless params (common in protocols) render as their type alone.
 func goParams(params []*ast.Parameter) string {
 	parts := make([]string, 0, len(params))
 	for _, p := range params {

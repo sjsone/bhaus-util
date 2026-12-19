@@ -7,17 +7,12 @@ import (
 	"testing"
 )
 
-// binaryName is the one name the tool ships under. Every piece of user-facing
-// text must use it: usage, error messages and examples. Users copy and paste
-// these strings. A stale name sends them to a binary that does not exist.
+// binaryName must match the executable name in help, examples and errors.
 const binaryName = "bhaus-util"
 
-// staleNames are the names this tool used to be documented under. They must not
-// reappear in user-facing output.
+// staleNames are the names this tool used to be documented under. They must not reappear in user-facing output.
 //
-// The literals are split. This stops a repo-wide search-and-replace of an old
-// name from rewriting this list and turning the guard into a tautology.
-// That exact failure happened during the rename that introduced this guard.
+// Split literals prevent a repository-wide rename from updating both the checked text and its guard.
 var staleNames = []string{"bhaus-" + "cli", "bhaus-" + "ls"}
 
 func TestSubcommandUsageUsesCanonicalName(t *testing.T) {
@@ -61,8 +56,6 @@ func TestTopLevelUsageUsesCanonicalName(t *testing.T) {
 	}
 }
 
-// TestErrorMessagesUseCanonicalName covers the prefixes on the failure paths.
-// These prefixes are what a user actually sees when something goes wrong.
 func TestErrorMessagesUseCanonicalName(t *testing.T) {
 	cases := map[string][]string{
 		"unknown command":    {"frobnicate"},

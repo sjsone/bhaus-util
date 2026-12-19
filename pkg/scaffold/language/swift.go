@@ -11,10 +11,7 @@ import (
 
 func init() { scaffold.Register(swiftScaffolder{}) }
 
-// swiftScaffolder emits rough Swift/SwiftUI source. Swift uses similar visibility
-// keywords to TypeScript (public, private, internal). Structs map to Swift structs,
-// classes map to Swift classes, protocols map to Swift protocols. Arrays use [T],
-// optionals use T?, unions use either enums or Any depending on context.
+// swiftScaffolder emits rough Swift/SwiftUI source. Swift uses similar visibility keywords to TypeScript (public, private, internal). Structs map to Swift structs, classes map to Swift classes, protocols map to Swift protocols. Arrays use [T], optionals use T?, unions use either enums or Any depending on context.
 type swiftScaffolder struct{}
 
 func (swiftScaffolder) Language() string { return "swift" }
@@ -66,8 +63,7 @@ func (s swiftScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, e
 		case *ast.FunctionDecl:
 			f = s.functionFile(decl.Name, decl.Params, decl.Result, scaffold.Intents(decl.Intents))
 		case *ast.ExternDecl:
-			// EXTERN declarations produce no Swift file - they mark types defined elsewhere.
-			// We could generate typealiases but skip for now.
+			// EXTERN declarations produce no Swift file - they mark types defined elsewhere. We could generate typealiases but skip for now.
 		}
 		// C4, INCLUDE and VERSION declarations produce no Swift file.
 		if f != nil {
@@ -77,8 +73,7 @@ func (s swiftScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, e
 	return files, nil
 }
 
-// swiftFileInfo splits a qualified name into its Swift module path (for file organization),
-// type name (the last segment) and file path (segment directories + "Name.swift").
+// swiftFileInfo splits a qualified name into its Swift module path (for file organization), type name (the last segment) and file path (segment directories + "Name.swift").
 func swiftFileInfo(qn *ast.QualifiedName) (modulePath, name, path string) {
 	segs := qn.Segments
 	name = segs[len(segs)-1].Name
@@ -100,10 +95,7 @@ func swiftFileInfo(qn *ast.QualifiedName) (modulePath, name, path string) {
 	return modulePath, name, path
 }
 
-// swiftTypeName returns the Swift type name from a qualified name.
-// For same-module references, we use the simple name. For cross-module,
-// we'd need to import, but Swift doesn't have a standard import system in
-// the same way - it uses module names. For simplicity, we'll use the simple name.
+// swiftTypeName returns the Swift type name from a qualified name. For same-module references, we use the simple name. For cross-module, we'd need to import, but Swift doesn't have a standard import system in the same way - it uses module names. For simplicity, we'll use the simple name.
 func swiftTypeName(qn *ast.QualifiedName) string {
 	if qn == nil || len(qn.Segments) == 0 {
 		return ""
@@ -204,9 +196,7 @@ func (s swiftScaffolder) emitProtocol(w io.Writer, name string, ms []ast.ClassMe
 	for _, m := range ms {
 		switch member := m.(type) {
 		case *ast.PropertyMember:
-			// Protocol properties must specify { get } or { get set }
-			// We'll default to { get set } for var, { get } for let
-			// Since we don't know mutability, we'll use { get }
+			// Protocol properties must specify { get } or { get set } We'll default to { get set } for var, { get } for let Since we don't know mutability, we'll use { get }
 			fmt.Fprintf(w, "\tvar %s: %s { get }\n", member.Name.Name, swiftTypes.Render(member.Type))
 		case *ast.MethodMember:
 			fmt.Fprintf(w, "\tfunc %s(%s)%s\n", member.Name.Name,
@@ -216,8 +206,7 @@ func (s swiftScaffolder) emitProtocol(w io.Writer, name string, ms []ast.ClassMe
 	fmt.Fprint(w, "}\n\n")
 }
 
-// swiftParams renders a comma-separated "name: type" list, naming anonymous params
-// positionally (arg0, arg1, ...). Swift requires parameter names for all params.
+// swiftParams renders a comma-separated "name: type" list, naming anonymous params positionally (arg0, arg1, ...). Swift requires parameter names for all params.
 func swiftParams(params []*ast.Parameter) string {
 	parts := make([]string, len(params))
 	for i, p := range params {
@@ -235,9 +224,7 @@ func swiftResult(t ast.TypeRef) string {
 	return " -> " + swiftTypes.Render(t)
 }
 
-// swiftVis renders a visibility as its Swift keyword.
-// Swift has: public, private, internal (default), fileprivate, open
-// We'll map: public -> public, private -> private, protected -> internal (closest match)
+// swiftVis renders a visibility as its Swift keyword. Swift has: public, private, internal (default), fileprivate, open We'll map: public -> public, private -> private, protected -> internal (closest match)
 func swiftVis(v ast.Visibility) string {
 	switch v {
 	case ast.VisibilityPublic:

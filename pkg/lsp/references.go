@@ -18,7 +18,6 @@ func (h *Handler) TextDocumentReferences(context *glsp.Context, params *protocol
 		return []protocol.Location{}, nil
 	}
 
-	// Find the reference at the cursor using AST position
 	ref, found := analysis.ReferenceAt(
 		file, uri,
 		uint32(line), uint32(col),
@@ -29,7 +28,6 @@ func (h *Handler) TextDocumentReferences(context *glsp.Context, params *protocol
 		return []protocol.Location{}, nil
 	}
 
-	// Collect ALL references to the resolved symbol across workspace
 	allRefs := analysis.CollectReferences(h.Files, h.Table)
 	refs := analysis.ReferencesTo(*ref.Sym, allRefs)
 
@@ -50,7 +48,6 @@ func (h *Handler) TextDocumentReferences(context *glsp.Context, params *protocol
 
 func rangeForLocationFromSymbol(sym analysis.Symbol) protocol.Range {
 	switch sym.Kind {
-	// case analysis.KindClass:
 	default:
 		return protocol.Range{
 			Start: protocol.Position{Line: sym.Span.Start.Line, Character: sym.Span.Start.Column},
