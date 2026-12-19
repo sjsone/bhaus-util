@@ -12,6 +12,7 @@ import (
 
 	"github.com/sjsone/bhaus-util/pkg/importer"
 	_ "github.com/sjsone/bhaus-util/pkg/importer/language" // registers built-in importers
+	"github.com/sjsone/bhaus-util/pkg/inference"
 )
 
 // handleImport reads source files and emits BHaus design documents. Flags must precede source paths for the same reason as the scaffold command: Go's flag package stops parsing at the first positional argument.
@@ -31,6 +32,9 @@ func handleImport(args []string) int {
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() { importUsage(os.Stderr) }
 	outDir := fs.String("out-dir", "", "write generated .bhaus files here; default: stream to stdout")
+	inferenceBaseURL := fs.String("inference-base-url", os.Getenv("BHAUS_INFERENCE_BASE_URL"), "OpenAI-compatible API base URL (env: BHAUS_INFERENCE_BASE_URL)")
+	inferenceModel := fs.String("inference-model", os.Getenv("BHAUS_INFERENCE_MODEL"), "model for PHP intent inference (env: BHAUS_INFERENCE_MODEL)")
+	inferenceAPIKey := fs.String("inference-api-key", os.Getenv("BHAUS_INFERENCE_API_KEY"), "API key for PHP intent inference (env: BHAUS_INFERENCE_API_KEY)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 1
 	}
@@ -61,7 +65,22 @@ func handleImport(args []string) int {
 		return 1
 	}
 
-	result, err := imp.Import(sources)
+	var result importer.Result
+	if optionsImp, ok := imp.(importer.OptionsImporter); ok {
+		options := importer.Options{}
+		if strings.TrimSpace(*inferenceModel) != "" {
+			baseURL := strings.TrimSpace(*inferenceBaseURL)
+			if baseURL == "" {
+				baseURL = "https://api.openai.com/v1"
+			}
+			options.IntentResolver = &importer.IntentResolver{ClientConfiguration: inference.ClientConfiguration{
+				BaseURL: baseURL, APIKey: *inferenceAPIKey, Model: strings.TrimSpace(*inferenceModel),
+			}}
+		}
+		result, err = optionsImp.ImportWithOptions(sources, options)
+	} else {
+		result, err = imp.Import(sources)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bhaus-util: importing %s: %v\n", language, err)
 		return 1
@@ -94,12 +113,12 @@ Usage:
   bhaus-util import <language> [flags] <path>...
 
 Reads source files in the chosen language and emits .bhaus design documents.
-Go output is grouped by package; Swift output mirrors source files and links
-cross-file types with INCLUDE. Directories are searched recursively. Tests,
-generated source, vendor directories and hidden directories are skipped. Empty
-outputs are also skipped and reported on stderr.
+Go output is grouped by package; PHP and Swift output mirror source files and
+link cross-file types with INCLUDE. Directories are searched recursively.
+Tests, generated source, vendor directories and hidden directories are skipped.
+Empty outputs are also skipped and reported on stderr.
 
-Go and Swift function and method documentation is converted to imperative
+Go, PHP and Swift function and method documentation is converted to imperative
 functional intents. Explicit // TODO:, // > and // Intent: contracts are
 preserved and combined with non-duplicate behavior from doc comments.
 Explanatory text that is not a behavioral command remains a BHaus # comment.
@@ -111,6 +130,13 @@ Arguments:
 Flags (MUST come before the source paths):
   --out-dir <dir>   Write design files under this directory, preserving the
                     source tree. Default: stream to stdout.
+  --inference-model <name>       Enable PHP LLM intent inference (env: BHAUS_INFERENCE_MODEL).
+  --inference-base-url <url>     OpenAI-compatible API base URL (env: BHAUS_INFERENCE_BASE_URL).
+  --inference-api-key <key>      API key (env: BHAUS_INFERENCE_API_KEY).
+
+PHP LLM inference is optional. Configure a model to enable it; the default
+base URL is https://api.openai.com/v1. Inference failures fall back to source
+comments and deterministic intents.
 
 Examples:
   # Print a BHaus design for the current Go package
@@ -121,6 +147,9 @@ Examples:
 
   # Import a Swift package, including SwiftUI views
   bhaus-util import swift --out-dir design ./Sources
+
+  # Import a PHP 8 application
+  bhaus-util import php --out-dir design ./src
 `, importer.Available())
 }
 

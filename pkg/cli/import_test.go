@@ -56,6 +56,32 @@ func TestHandleImportWritesSwiftDesign(t *testing.T) {
 	}
 }
 
+func TestHandleImportWritesPHPDesign(t *testing.T) {
+	sourceDir := t.TempDir()
+	sourcePath := filepath.Join(sourceDir, "User.php")
+	source := "<?php\nnamespace App\\Domain;\nfinal class User { public int $id; }\n"
+	if err := os.WriteFile(sourcePath, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(t.TempDir(), "design")
+	code := -1
+	captureStderr(t, func() {
+		code = handleImport([]string{"php", "--out-dir", outDir, sourceDir})
+	})
+	if code != 0 {
+		t.Fatalf("handleImport returned %d", code)
+	}
+	content, err := os.ReadFile(filepath.Join(outDir, "user.bhaus"))
+	if err != nil {
+		t.Fatalf("reading generated design: %v", err)
+	}
+	for _, want := range []string{"CLASS Domain/User:", "PUBLIC id: Integer"} {
+		if !strings.Contains(string(content), want) {
+			t.Fatalf("generated design does not contain %q:\n%s", want, content)
+		}
+	}
+}
+
 func TestCollectImportSourcesSkipsIgnoredDirectories(t *testing.T) {
 	root := t.TempDir()
 	for _, relative := range []string{"main.go", "vendor/dependency.go", ".hidden/secret.go", "testdata/fixture.go"} {

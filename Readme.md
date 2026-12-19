@@ -136,6 +136,16 @@ With `--out-dir` it writes files instead.
 The built-in languages are `go`, `typescript` and `php`.
 You can add more with YAML definitions in the template directory.
 
+TypeScript writes one exported declaration per module and preserves qualified
+names in file paths: `A/User` and `B/User` become `A/User.ts` and `B/User.ts`.
+References to generated types use relative imports, with aliases when names
+overlap. Unresolved and external types still need refinement.
+
+All scaffold output paths are checked before anything is emitted. Duplicate
+paths, paths differing only by case and file/directory conflicts fail with a
+collision diagnostic. The case check keeps generated output portable across
+case-sensitive and case-insensitive filesystems.
+
 ### Import
 
 The `import` command extracts design declarations from existing source code.
@@ -153,14 +163,19 @@ stdout.
 
 # Import Swift and SwiftUI source files
 ./bin/bhaus-util import swift --out-dir ./design ./Sources
+
+# Import a PHP 8 application
+./bin/bhaus-util import php --out-dir ./design ./src
 ```
 
-Go and Swift are built-in import languages. The Go importer uses Go's syntax
-tree and emits one design per package. The Swift importer uses a delimiter-aware
-lexer and declaration parser, emits one design per source file, recognizes
-SwiftPM module boundaries, and handles SwiftUI property wrappers and framework
-conformances. Both importers skip tests and generated files, map source types,
-functions and methods, and add `EXTERN` and `INCLUDE` declarations where needed.
+Go, PHP 8 and Swift are built-in import languages. The Go importer uses Go's
+syntax tree and emits one design per package. The PHP and Swift importers use
+delimiter-aware lexers and declaration parsers and emit one design per source
+file. PHP resolves namespaces, `use` aliases and constructor-promoted properties;
+Swift recognizes SwiftPM module boundaries and handles SwiftUI property wrappers
+and framework conformances. All importers skip tests and generated files, map
+source types, functions and methods and add `EXTERN` and `INCLUDE` declarations
+where needed.
 Doc comments become imperative functional intent lines. Explicit `// TODO:`,
 `// >` and `// Intent:` contracts are preserved and combined with non-duplicate
 behavior from doc comments, up to three intents. An output with no importable
@@ -172,7 +187,7 @@ stderr.
 The `skill` command manages the bundled agentic skills for BHaus. `bhaus`
 teaches an AI agent to generate and update code from `.bhaus` files;
 `bhaus-import` teaches it to create and refine `.bhaus` designs from existing
-source, using the Go or Swift importer when applicable.
+source, using the Go, PHP or Swift importer when applicable.
 
 ```bash
 # Install into a known agent's skill directory

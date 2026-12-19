@@ -87,6 +87,7 @@ func TestGetAvailableSkillsBundlesBhausImport(t *testing.T) {
 	}
 	for _, required := range []string{
 		"bhaus-util import go --out-dir design <path>...",
+		"bhaus-util import php --out-dir design <path>...",
 		"skipped cmd/tool/main.bhaus: package main has no importable declarations",
 		"Write intent as an imperative command",
 	} {

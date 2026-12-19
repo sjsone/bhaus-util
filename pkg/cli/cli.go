@@ -109,6 +109,9 @@ Examples:
   # Create BHaus designs from a Swift package
   bhaus-util import swift --out-dir design ./Sources
 
+  # Create BHaus designs from a PHP 8 application
+  bhaus-util import php --out-dir design ./src
+
   # Generate TypeScript for every .bhaus file into a directory tree
   bhaus-util scaffold typescript --out-dir ./gen domain/*.bhaus
 

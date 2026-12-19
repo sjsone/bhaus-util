@@ -9,6 +9,7 @@ import (
 
 func TestPlainEnumImports(t *testing.T) {
 	for _, tc := range []struct{ language, path, source string }{
+		{"php", "Status.php", "<?php enum Status { case Pending; case Complete; }"},
 		{"swift", "Status.swift", "public enum Status { case pending, complete }"},
 		{"go", "status.go", "package domain\ntype Status int\nconst (StatusPending Status = iota; StatusComplete)\n"},
 	} {
@@ -36,8 +37,10 @@ func TestPlainEnumImports(t *testing.T) {
 
 func TestEnumsWithAdditionalContractsRemainExternal(t *testing.T) {
 	for _, tc := range []struct{ language, path, source string }{
+		{"php", "Status.php", "<?php enum Status: string { case Pending = 'waiting'; }"},
 		{"swift", "Status.swift", "public enum Status: String { case pending = \"waiting\" }"},
 		{"swift", "Status.swift", "public enum Status { case failed(reason: String) }"},
+		{"php", "Status.php", "<?php enum Status { case Pending; public function label(): string { return 'waiting'; } }"},
 	} {
 		t.Run(tc.language+tc.source, func(t *testing.T) {
 			imp, err := importer.Get(tc.language)

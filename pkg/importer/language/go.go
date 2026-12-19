@@ -3,6 +3,7 @@ package language
 import (
 	"fmt"
 	goast "go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"path/filepath"
@@ -86,6 +87,10 @@ type goExtern struct {
 }
 
 func (goImporter) Import(sources []importer.SourceFile) (importer.Result, error) {
+	return (goImporter{}).ImportWithOptions(sources, importer.Options{})
+}
+
+func (goImporter) ImportWithOptions(sources []importer.SourceFile, options importer.Options) (importer.Result, error) {
 	sorted := append([]importer.SourceFile(nil), sources...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 
@@ -134,7 +139,7 @@ func (goImporter) Import(sources []importer.SourceFile) (importer.Result, error)
 	result := importer.Result{Files: make([]importer.GeneratedFile, 0, len(keys))}
 	for _, key := range keys {
 		pkg := packages[key]
-		content := renderGoPackage(pkg, packagePaths)
+		content := renderGoPackage(pkg, packagePaths, options.IntentResolver)
 		path := goOutputPath(pkg)
 		if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
 			result.Skipped = append(result.Skipped, importer.SkippedFile{
@@ -203,7 +208,7 @@ func collectDefinedTypes(pkg *goPackage) {
 	}
 }
 
-func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
+func renderGoPackage(pkg *goPackage, packagePaths map[string]string, intentResolver *importer.IntentResolver) string {
 	structs := make(map[string]*goStruct)
 	var structOrder []string
 	var protocols []goProtocol
@@ -252,7 +257,7 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
 				if !goast.IsExported(node.Name.Name) || isGoConstructor(node) {
 					continue
 				}
-				functions = append(functions, renderGoFunction(pkg, source.imports, packagePaths, source.file.Comments, node))
+				functions = append(functions, renderGoFunction(pkg, source.imports, packagePaths, source.file.Comments, node, intentResolver))
 			}
 		}
 	}
@@ -264,7 +269,7 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
 				continue
 			}
 			if st := structs[receiverName(fn.Recv)]; st != nil {
-				st.methods = append(st.methods, renderGoMethod(pkg, source.imports, packagePaths, source.file.Comments, fn))
+				st.methods = append(st.methods, renderGoMethod(pkg, source.imports, packagePaths, source.file.Comments, fn, intentResolver))
 			}
 		}
 	}
@@ -440,7 +445,7 @@ func renderGoProtocol(pkg *goPackage, imports map[string]string, packagePaths ma
 			continue
 		}
 		for _, methodName := range field.Names {
-			documentation := combinedDocumentation(field.Doc, nil, nil, methodName.Name, fn.Results != nil)
+			documentation := combinedDocumentation(field.Doc, nil, nil, methodName.Name, fn.Results != nil, nil)
 			protocol.methods = append(protocol.methods, goMethod{
 				name:       memberName(methodName.Name),
 				visibility: visibility(methodName.Name),
@@ -455,8 +460,8 @@ func renderGoProtocol(pkg *goPackage, imports map[string]string, packagePaths ma
 	return protocol
 }
 
-func renderGoMethod(pkg *goPackage, imports map[string]string, packagePaths map[string]string, comments []*goast.CommentGroup, fn *goast.FuncDecl) goMethod {
-	documentation := combinedDocumentation(fn.Doc, fn.Body, comments, fn.Name.Name, fn.Type.Results != nil)
+func renderGoMethod(pkg *goPackage, imports map[string]string, packagePaths map[string]string, comments []*goast.CommentGroup, fn *goast.FuncDecl, resolver *importer.IntentResolver) goMethod {
+	documentation := combinedDocumentation(fn.Doc, fn.Body, comments, fn.Name.Name, fn.Type.Results != nil, resolver)
 	return goMethod{
 		name:       memberName(fn.Name.Name),
 		visibility: visibility(fn.Name.Name),
@@ -504,8 +509,8 @@ func implementsProtocol(methods, required []goMethod) bool {
 	return true
 }
 
-func renderGoFunction(pkg *goPackage, imports map[string]string, packagePaths map[string]string, comments []*goast.CommentGroup, fn *goast.FuncDecl) goFunction {
-	documentation := combinedDocumentation(fn.Doc, fn.Body, comments, fn.Name.Name, fn.Type.Results != nil)
+func renderGoFunction(pkg *goPackage, imports map[string]string, packagePaths map[string]string, comments []*goast.CommentGroup, fn *goast.FuncDecl, resolver *importer.IntentResolver) goFunction {
+	documentation := combinedDocumentation(fn.Doc, fn.Body, comments, fn.Name.Name, fn.Type.Results != nil, resolver)
 	return goFunction{
 		name:     memberName(fn.Name.Name),
 		params:   renderGoParams(pkg, imports, packagePaths, fn.Name.Name, fn.Type.Params),
@@ -716,13 +721,8 @@ type goDocumentation struct {
 	comments []string
 }
 
-// combinedDocumentation preserves explicit source intents and supplements
-// them with behavior stated by the Go doc comment. Text that cannot be safely
-// rewritten as an imperative contract remains a BHaus comment. Explicit
-// intents are the comments a BHaus scaffold writes ("TODO: ...") plus the
-// equivalent "> ..." and "Intent: ..." forms. Ordinary implementation
-// comments inside the body are intentionally ignored.
-func combinedDocumentation(doc *goast.CommentGroup, body *goast.BlockStmt, groups []*goast.CommentGroup, subject string, returns bool) goDocumentation {
+// combinedDocumentation combines explicit TODO, > and Intent contracts with doc-comment behavior and optional inference. Other doc text remains a BHaus comment; unmarked body comments do not become explicit contracts.
+func combinedDocumentation(doc *goast.CommentGroup, body *goast.BlockStmt, groups []*goast.CommentGroup, subject string, returns bool, resolver *importer.IntentResolver) goDocumentation {
 	var explicit []string
 	explicit = append(explicit, markedIntents(doc)...)
 	if body != nil {
@@ -762,7 +762,24 @@ func combinedDocumentation(doc *goast.CommentGroup, body *goast.BlockStmt, group
 	}
 	add(explicit, true)
 	add(derived, false)
+	if resolver != nil && body != nil && len(combined) < 3 {
+		inferred := inferGoIntents(body, resolver)
+		add(inferred, false)
+	}
 	return goDocumentation{intents: combined, comments: comments}
+}
+
+func inferGoIntents(body *goast.BlockStmt, resolver *importer.IntentResolver) []string {
+	var source strings.Builder
+	if err := format.Node(&source, token.NewFileSet(), body); err != nil {
+		return nil
+	}
+	bodyText := source.String()
+	intents, err := resolver.Resolve(&bodyText)
+	if err != nil {
+		return nil
+	}
+	return intents
 }
 
 func ordinaryCommentLines(group *goast.CommentGroup) []string {

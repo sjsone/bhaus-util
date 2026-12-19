@@ -30,6 +30,16 @@ type Result struct {
 	Skipped []SkippedFile
 }
 
+// Options configures optional importer behavior.
+type Options struct {
+	IntentResolver *IntentResolver
+}
+
+// OptionsImporter accepts per-call options without making configuration mutable on the shared importer registry.
+type OptionsImporter interface {
+	ImportWithOptions(sources []SourceFile, options Options) (Result, error)
+}
+
 // Importer converts source-language files into BHaus design documents.
 type Importer interface {
 	// Language is the lookup key for this importer (for example, "go").

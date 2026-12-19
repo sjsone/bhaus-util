@@ -23,7 +23,8 @@ An import extracts three things from the code:
 
 It drops the rest. This skill turns source code into `.bhaus` files that
 describe the same system. `bhaus-util import` provides structural first passes
-for Go and Swift/SwiftUI. For other languages, perform the mapping manually.
+for Go, PHP 8 and Swift/SwiftUI. For other languages, perform the mapping
+manually.
 
 ## Why import instead of writing the design by hand
 
@@ -40,13 +41,13 @@ for Go and Swift/SwiftUI. For other languages, perform the mapping manually.
 
 Write one or more `.bhaus` files for each source module or package. Write the
 files into a `design/` directory that mirrors the source tree. Go uses one file
-per package; the Swift importer uses one file per source file so cross-file
-relationships stay explicit through `INCLUDE`. A module is the unit that the
-source language names: a Go package, a PHP namespace, or a Swift module.
+per package; the PHP and Swift importers use one file per source file so
+cross-file relationships stay explicit through `INCLUDE`. A module is the unit
+that the source language names: a Go package, a PHP namespace or a Swift module.
 
-- Name Go/PHP files after the module, in lower case (`model.bhaus`); name Swift
-  files after the source stem in lower camel case (`UserRepository.swift` →
-  `userRepository.bhaus`).
+- Name Go files after the package, in lower case (`model.bhaus`); name PHP and
+  Swift files after the source stem in lower camel case (`UserRepository.php`
+  or `.swift` → `userRepository.bhaus`).
 - Build each type's contextual name from the source namespace path plus the
   type name.
   - Go package `model`, type `User` → `Model/User`.
@@ -68,19 +69,21 @@ Follow these steps in order.
    user names nothing specific, ask. Or state your scope and let the user
    correct it.
 2. When the source language is supported, run the importer to create the
-   structural first pass. Go and Swift (including SwiftUI) are supported:
+   structural first pass. Go, PHP 8 and Swift (including SwiftUI) are supported:
 
    ```bash
    bhaus-util import go --out-dir design <path>...
+   bhaus-util import php --out-dir design <path>...
    bhaus-util import swift --out-dir design <path>...
    ```
 
    Paths may be files or directories; directories are searched recursively.
-   Go writes one `.bhaus` file per package. Swift writes one per source file,
-   links cross-file types with `INCLUDE`, recognizes SwiftPM modules, and maps
-   SwiftUI wrappers to their wrapped properties. Both mirror the source tree
-   below `design/`. They skip tests, generated source, vendored code,
-   `testdata`, hidden directories, and outputs with no importable declarations.
+   Go writes one `.bhaus` file per package. PHP and Swift write one per source
+   file and link cross-file types with `INCLUDE`; PHP resolves namespaces and
+   imports, while Swift recognizes SwiftPM modules and maps SwiftUI wrappers to
+   their wrapped properties. All mirror the source tree below `design/`. They
+   skip tests, generated source, vendored code,
+   `testdata`, hidden directories and outputs with no importable declarations.
    A skipped output is reported with its path and reason, for example:
 
    ```text

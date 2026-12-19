@@ -12,6 +12,7 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/parser"
 	"github.com/sjsone/bhaus-util/pkg/scaffold"
 	_ "github.com/sjsone/bhaus-util/pkg/scaffold/language" // registers the go, typescript and php scaffolders
+	"github.com/sjsone/bhaus-util/pkg/util"
 )
 
 // handleScaffold parses one or more .bhaus files and prints rough target-language code to stdout (or writes files with --out-dir). It combines declarations from all input files. It returns the process exit code.
@@ -65,23 +66,36 @@ func handleScaffold(args []string) int {
 	}
 
 	var allDecls []ast.Decl
+	hasSyntaxErrors := false
 	for _, filePath := range filePaths {
 		content, err := os.ReadFile(filePath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "bhaus-util: reading %s: %v\n", filePath, err)
 			return 1
 		}
-		file, err := parser.Parse("file://"+filePath, string(content))
+		file, err := parser.Parse(util.PathToURI(filePath), string(content))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "bhaus-util: parsing %s: %v\n", filePath, err)
 			return 1
 		}
+		for _, syntaxError := range file.Errors {
+			hasSyntaxErrors = true
+			fmt.Fprintf(os.Stderr, "%s:%d:%d: error: %s [syntax]\n",
+				filePath, syntaxError.Span.Start.Line+1, syntaxError.Span.Start.Column+1, syntaxError.Message)
+		}
 		allDecls = append(allDecls, file.Decls...)
+	}
+	if hasSyntaxErrors {
+		return 1
 	}
 
 	decls := scaffold.FilterByName(allDecls, *name)
 	files, err := scaffolder.Scaffold(decls)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "bhaus-util: scaffolding: %v\n", err)
+		return 1
+	}
+	if err := validateScaffoldFiles(files); err != nil {
 		fmt.Fprintf(os.Stderr, "bhaus-util: scaffolding: %v\n", err)
 		return 1
 	}
@@ -107,6 +121,9 @@ Usage:
 Parses every input .bhaus file, combines their declarations and emits source in
 the chosen language. By default the result is streamed to stdout; with --out-dir
 it is written to files whose paths mirror the declaration namespaces.
+Syntax errors in any input file stop generation before any output is written.
+Generated paths are checked before output; duplicate paths (including case-only
+differences) and file/directory conflicts fail without emitting any files.
 
 Arguments:
   <language>   Target language. One of: %v
@@ -138,6 +155,9 @@ Examples:
 
 // writeFiles writes each generated file under outDir. It creates parent directories as needed. It reports each path written to stderr.
 func writeFiles(outDir string, files []scaffold.GeneratedFile) error {
+	if err := validateScaffoldFiles(files); err != nil {
+		return err
+	}
 	for _, f := range files {
 		dest := filepath.Join(outDir, f.Path)
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -151,9 +171,31 @@ func writeFiles(outDir string, files []scaffold.GeneratedFile) error {
 	return nil
 }
 
-// streamFiles prints files to w. It prints a single file raw. For multiple
-// files, it adds a "// ==== <path> ====" marker before each one, so the
-// stream is splittable.
+// Validate the entire list before emitting anything. Compare normalized paths without case so output is also safe on case-insensitive macOS/Windows volumes.
+func validateScaffoldFiles(files []scaffold.GeneratedFile) error {
+	seen := make(map[string]string, len(files))
+	for _, file := range files {
+		if !filepath.IsLocal(file.Path) || filepath.Clean(file.Path) == "." {
+			return fmt.Errorf("invalid generated file path %q: must be within the output directory", file.Path)
+		}
+		key := strings.ToLower(filepath.ToSlash(filepath.Clean(file.Path)))
+		if previous, exists := seen[key]; exists {
+			return fmt.Errorf("generated file collision: %q and %q refer to the same destination", previous, file.Path)
+		}
+		seen[key] = file.Path
+	}
+	for _, file := range files {
+		for parent := filepath.Dir(file.Path); parent != "."; parent = filepath.Dir(parent) {
+			key := strings.ToLower(filepath.ToSlash(filepath.Clean(parent)))
+			if previous, exists := seen[key]; exists {
+				return fmt.Errorf("generated file collision: %q is both a file and a parent directory of %q", previous, file.Path)
+			}
+		}
+	}
+	return nil
+}
+
+// streamFiles prints files to w. It prints a single file raw. For multiple files, it adds a "// ==== <path> ====" marker before each one so the stream is splittable.
 func streamFiles(w io.Writer, files []scaffold.GeneratedFile) {
 	if len(files) == 1 {
 		io.WriteString(w, files[0].Content)
