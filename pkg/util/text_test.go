@@ -1,6 +1,7 @@
 package util
 
 import (
+	"path/filepath"
 	"testing"
 )
 
@@ -93,9 +94,10 @@ func TestURIToPath(t *testing.T) {
 		uri      string
 		expected string
 	}{
-		{"file:///home/user/file.bhaus", "/home/user/file.bhaus"},
-		{"file://relative/path.bhaus", "relative/path.bhaus"},
+		{"file:///home/user/file.bhaus", filepath.FromSlash("/home/user/file.bhaus")},
+		{"file://relative/path.bhaus", filepath.FromSlash("//relative/path.bhaus")},
 		{"/already/a/path.bhaus", "/already/a/path.bhaus"},
+		{"./a%#b.bhaus", "./a%#b.bhaus"},
 	}
 
 	for _, tt := range tests {

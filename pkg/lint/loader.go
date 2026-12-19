@@ -7,6 +7,7 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/ast"
 	"github.com/sjsone/bhaus-util/pkg/include"
 	"github.com/sjsone/bhaus-util/pkg/parser"
+	"github.com/sjsone/bhaus-util/pkg/util"
 )
 
 // Load reads and parses rootPath together with every file it pulls in through INCLUDE. It resolves each INCLUDE recursively, relative to that file's own directory. It returns the parsed fileset keyed by URI, plus the root file's URI. Pass both to Check.
@@ -17,41 +18,37 @@ func Load(rootPath string) (files map[string]*ast.File, rootURI string, err erro
 	if err != nil {
 		return nil, "", err
 	}
-	rootURI = "file://" + abs
+	rootURI = util.PathToURI(abs)
 
 	files = make(map[string]*ast.File)
-	content, err := os.ReadFile(abs)
-	if err != nil {
+	if err := loadFile(abs, files); err != nil {
 		return nil, "", err
 	}
-	root, err := parser.Parse(rootURI, string(content))
-	if err != nil {
-		return nil, "", err
-	}
-	files[rootURI] = root
-
-	loadIncludes(rootURI, string(content), files)
 	return files, rootURI, nil
 }
 
-// loadIncludes recursively loads the files included by the document at uri.
-// It stores each parsed file in files. It skips URIs already loaded and it
-// skips includes it cannot read or parse.
+func loadFile(path string, files map[string]*ast.File) error {
+	uri := util.PathToURI(path)
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	file, err := parser.Parse(uri, string(content))
+	if err != nil {
+		return err
+	}
+	files[uri] = file
+	loadIncludes(uri, string(content), files)
+	return nil
+}
+
+// loadIncludes recursively loads the files included by the document at uri. It stores each parsed file in files. It skips URIs already loaded and it skips includes it cannot read or parse.
 func loadIncludes(uri, content string, files map[string]*ast.File) {
 	for _, path := range include.Match(uri, content) {
-		matchURI := "file://" + path
+		matchURI := util.PathToURI(path)
 		if _, ok := files[matchURI]; ok {
 			continue
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		file, err := parser.Parse(matchURI, string(data))
-		if err != nil {
-			continue
-		}
-		files[matchURI] = file
-		loadIncludes(matchURI, string(data), files)
+		_ = loadFile(path, files)
 	}
 }

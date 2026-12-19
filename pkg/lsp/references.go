@@ -2,13 +2,14 @@ package lsp
 
 import (
 	"github.com/sjsone/bhaus-util/pkg/analysis"
+	"github.com/sjsone/bhaus-util/pkg/util"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
 )
 
 // TextDocumentReferences handles the textDocument/references request.
 func (h *Handler) TextDocumentReferences(context *glsp.Context, params *protocol.ReferenceParams) ([]protocol.Location, error) {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 	line, col := params.Position.Line, params.Position.Character
 	logger.Infof("references: %s @ %d:%d", uri, line, col)
 
@@ -41,6 +42,9 @@ func (h *Handler) TextDocumentReferences(context *glsp.Context, params *protocol
 	}
 	for _, r := range refs {
 		locations = append(locations, referenceToLocation(r))
+	}
+	for i := range locations {
+		locations[i].URI = h.clientURI(locations[i].URI)
 	}
 	logger.Infof("references: %s %q -> %d location(s)", ref.Sym.Kind, ref.Sym.Name, len(locations))
 	return locations, nil

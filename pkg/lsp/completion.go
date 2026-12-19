@@ -25,7 +25,7 @@ var visibilityKeywords = []string{
 
 // TextDocumentCompletion handles the textDocument/completion request.
 func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol.CompletionParams) (any, error) {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 	position := params.Position
 	logger.Debugf("completion: %s @ %d:%d", uri, position.Line, position.Character)
 
@@ -228,11 +228,7 @@ func detectContainerFromPath(path []ast.Node, line uint32) (inside bool, contain
 	return false, "", false
 }
 
-// detectContainerInFile finds the nearest container declaration whose span
-// ends strictly above the cursor line. It is a fallback for positions that
-// fall outside every declaration's span. This typically happens on blank
-// lines between members. Those blank lines still belong to the enclosing
-// container.
+// detectContainerInFile finds the nearest container declaration whose span ends strictly above the cursor line. It is a fallback for positions that fall outside every declaration's span. This typically happens on blank lines between members. Those blank lines still belong to the enclosing container.
 func detectContainerInFile(file *ast.File, line uint32) (inside bool, containerType string) {
 	var last ast.Decl
 	for _, d := range file.Decls {

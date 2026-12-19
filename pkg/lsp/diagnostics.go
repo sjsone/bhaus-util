@@ -1,23 +1,46 @@
 package lsp
 
 import (
+	"sort"
+
 	"github.com/sjsone/bhaus-util/pkg/lint"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
 )
 
-// publishDiagnostics runs the shared lint engine over the current fileset.
-// It publishes the diagnostics for uri. The CLI `lint` command uses the same
-// engine. This keeps the editor and the command line in agreement about
-// what counts as a problem. For a clean file, the function publishes an
-// empty diagnostics array. This clears any diagnostics the client is still
-// showing.
-func (h *Handler) publishDiagnostics(context *glsp.Context, uri string) {
+// publishDiagnostics shares one lint analysis across all open buffers, publishing an empty array for clean documents so clients clear stale diagnostics.
+func (h *Handler) publishDiagnostics(context *glsp.Context) {
 	if context == nil {
 		return // no client to notify (e.g. in tests)
 	}
 
-	diags := lint.Check(h.Files, uri)
+	targets := make([]string, 0, len(h.openDocuments))
+	for uri := range h.openDocuments {
+		targets = append(targets, uri)
+	}
+	if len(targets) == 0 {
+		return
+	}
+	sort.Strings(targets)
+	grouped := make(map[string][]lint.Diagnostic, len(targets))
+	for _, d := range lint.CheckFiles(h.Files, targets) {
+		grouped[d.URI] = append(grouped[d.URI], d)
+	}
+	for _, uri := range targets {
+		context.Notify(protocol.ServerTextDocumentPublishDiagnostics, protocol.PublishDiagnosticsParams{
+			URI: h.clientURI(uri), Diagnostics: protocolDiagnostics(grouped[uri]),
+		})
+	}
+}
+
+func (h *Handler) clientURI(uri string) string {
+	if original, ok := h.clientURIs[uri]; ok {
+		return original
+	}
+	return uri
+}
+
+func protocolDiagnostics(diags []lint.Diagnostic) []protocol.Diagnostic {
 	out := make([]protocol.Diagnostic, 0, len(diags))
 	source := "bhaus"
 	for _, d := range diags {
@@ -43,8 +66,5 @@ func (h *Handler) publishDiagnostics(context *glsp.Context, uri string) {
 		})
 	}
 
-	context.Notify(protocol.ServerTextDocumentPublishDiagnostics, protocol.PublishDiagnosticsParams{
-		URI:         protocol.DocumentUri(uri),
-		Diagnostics: out,
-	})
+	return out
 }

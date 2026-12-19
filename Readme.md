@@ -94,14 +94,29 @@ Flags:
 
 ### Lint
 
-The `lint` command checks a file for problems.
-It also checks the files that the file includes.
+The `lint` command checks files or a whole project for problems. With no paths,
+it searches the current directory recursively for `.bhaus` files.
 
 ```bash
-./bin/bhaus-util lint [--format] <file>
+./bin/bhaus-util lint
+./bin/bhaus-util lint ./design
+./bin/bhaus-util lint domain/ services/
+./bin/bhaus-util lint domain/user.bhaus
+./bin/bhaus-util lint --format json ./design
 ```
 
-The `--format` flag prints the file in a normal format.
+Selected files share one reference scope so declarations can resolve across
+the project. Overlapping inputs are checked once, with diagnostics ordered by
+file and source position. INCLUDEs outside the selection are loaded as reference
+context; their diagnostics are reported only when those files are selected too.
+Single-file linting continues to check just the named file with its INCLUDEs as
+context.
+
+Directory searches skip hidden directories, `vendor`, `node_modules` and
+symlinks. Pass a skipped file or directory explicitly to select it.
+No `.bhaus` files found, unreadable selected paths or error diagnostics exit with
+code `1`. Warnings alone exit with code `0`. The default output is text;
+`--format json` emits a diagnostic array with 1-based line and column numbers.
 
 ### Scaffold
 

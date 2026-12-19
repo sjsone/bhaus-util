@@ -89,7 +89,7 @@ Usage:
 
 Commands:
   ls          Run the language server over stdio (started by editors, not humans)
-  lint        Check a .bhaus file for problems
+  lint        Check .bhaus files or a project for problems
   import      Create .bhaus designs from existing source code
   scaffold    Generate rough target-language source from .bhaus declarations
   skill       Manage agentic skill for BHaus support

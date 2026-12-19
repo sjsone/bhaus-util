@@ -1,17 +1,16 @@
 package lsp
 
 import (
-	"strings"
-
 	"github.com/sjsone/bhaus-util/pkg/analysis"
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/util"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
 )
 
 // TextDocumentDocumentSymbol handles the textDocument/documentSymbol request.
 func (h *Handler) TextDocumentDocumentSymbol(context *glsp.Context, params *protocol.DocumentSymbolParams) (any, error) {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 	logger.Infof("documentSymbol: %s", uri)
 
 	symbols := h.Table.SymbolsForURI(uri)
@@ -27,10 +26,16 @@ func (h *Handler) TextDocumentDocumentSymbol(context *glsp.Context, params *prot
 
 func buildDocumentSymbols(symbols []analysis.Symbol) []protocol.DocumentSymbol {
 	var result []protocol.DocumentSymbol
+	nested := make(map[ast.Node]bool)
+	for _, sym := range symbols {
+		for _, child := range findMemberSymbols(sym, symbols) {
+			nested[child.Decl] = true
+		}
+	}
 
 	for _, sym := range symbols {
-		if sym.Kind == analysis.KindMethod || sym.Kind == analysis.KindProperty || sym.Kind == analysis.KindEnumCase {
-			continue // children only
+		if nested[sym.Decl] {
+			continue
 		}
 		ds := symbolToDocumentSymbol(sym, symbols)
 		result = append(result, ds)
@@ -44,18 +49,17 @@ func symbolToDocumentSymbol(sym analysis.Symbol, allSymbols []analysis.Symbol) p
 
 	var childrenDS []protocol.DocumentSymbol
 	for _, c := range children {
-		childrenDS = append(childrenDS, protocol.DocumentSymbol{
-			Name:           c.Name,
-			Kind:           toLSPKind(c.Kind),
-			Range:          spanToRange(c.Span),
-			SelectionRange: spanToRange(c.Span),
-		})
+		childrenDS = append(childrenDS, symbolToDocumentSymbol(c, allSymbols))
+	}
+	declarationSpan := sym.Span
+	if sym.Decl != nil {
+		declarationSpan = ast.SpanOf(sym.Decl)
 	}
 
 	return protocol.DocumentSymbol{
 		Name:           sym.Name,
 		Kind:           kind,
-		Range:          spanToRange(sym.Span),
+		Range:          spanToRange(declarationSpan),
 		SelectionRange: spanToRange(sym.Span),
 		Children:       childrenDS,
 	}
@@ -63,13 +67,37 @@ func symbolToDocumentSymbol(sym analysis.Symbol, allSymbols []analysis.Symbol) p
 
 func findMemberSymbols(sym analysis.Symbol, allSymbols []analysis.Symbol) []analysis.Symbol {
 	var result []analysis.Symbol
-	prefix := sym.FullName + "/"
+	// AST ownership keeps top-level qualified declarations separate and nests C4 elements, whose names use dots rather than slashes.
+	children := make(map[ast.Node]bool)
+	switch decl := sym.Decl.(type) {
+	case *ast.EnumDecl:
+		for _, c := range decl.Cases {
+			children[c] = true
+		}
+	case *ast.ClassDecl:
+		for _, member := range decl.Members {
+			children[member] = true
+		}
+	case *ast.StructDecl:
+		for _, member := range decl.Members {
+			children[member] = true
+		}
+	case *ast.ProtocolDecl:
+		for _, member := range decl.Members {
+			children[member] = true
+		}
+	case *ast.SystemDecl:
+		for _, container := range decl.Containers {
+			children[container] = true
+		}
+	case *ast.ContainerDecl:
+		for _, component := range decl.Components {
+			children[component] = true
+		}
+	}
 	for _, s := range allSymbols {
-		if s.FullName != "" && strings.HasPrefix(s.FullName, prefix) {
-			rest := s.FullName[len(prefix):]
-			if !strings.Contains(rest, "/") {
-				result = append(result, s)
-			}
+		if children[s.Decl] {
+			result = append(result, s)
 		}
 	}
 	return result

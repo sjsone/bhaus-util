@@ -21,7 +21,7 @@ func (h *Handler) WorkspaceSymbol(context *glsp.Context, params *protocol.Worksp
 			Name: sym.Name,
 			Kind: toLSPKind(sym.Kind),
 			Location: protocol.Location{
-				URI:   sym.URI,
+				URI:   h.clientURI(sym.URI),
 				Range: spanToRange(sym.Span),
 			},
 		})

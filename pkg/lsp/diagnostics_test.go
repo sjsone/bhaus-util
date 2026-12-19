@@ -3,12 +3,50 @@ package lsp
 import (
 	"testing"
 
+	"github.com/sjsone/bhaus-util/pkg/lint"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
 )
 
-// capturePublish returns a glsp.Context whose Notify records the diagnostics of
-// the last textDocument/publishDiagnostics notification into *out.
+func TestRefreshPublishesEveryTargetInCLIDiagnosticOrder(t *testing.T) {
+	h := NewHandler()
+	defer h.Cache.Close()
+	didOpen(t, h, "file:///c.bhaus", "VERSION 0.4\nEXTERN Existing\n")
+	didOpen(t, h, "file:///b.bhaus", "VERSION 0.4\nSTRUCT Model:\n    PUBLIC value: Missing\n")
+	didOpen(t, h, "file:///a.bhaus", "VERSION 0.4\nSTRUCT Other:\n    PUBLIC value: Unknown\n    PUBLIC another: Missing\n")
+	targets := []string{"file:///a.bhaus", "file:///b.bhaus", "file:///c.bhaus"}
+	want := make(map[string][]lint.Diagnostic)
+	for _, d := range lint.CheckFiles(h.Files, targets) {
+		want[d.URI] = append(want[d.URI], d)
+	}
+	var publications []protocol.PublishDiagnosticsParams
+	h.refreshFiles(&glsp.Context{Notify: func(_ string, params any) {
+		publications = append(publications, params.(protocol.PublishDiagnosticsParams))
+	}})
+	if len(publications) != len(targets) {
+		t.Fatalf("got %d publications, want %d", len(publications), len(targets))
+	}
+	for i, p := range publications {
+		if p.URI != targets[i] || p.Diagnostics == nil {
+			t.Fatalf("missing target or empty array: %+v", p)
+		}
+		if len(p.Diagnostics) != len(want[p.URI]) {
+			t.Fatalf("%s: diagnostics %+v, want %+v", p.URI, p.Diagnostics, want[p.URI])
+		}
+		for j, got := range p.Diagnostics {
+			expected := want[p.URI][j]
+			severity := protocol.DiagnosticSeverityError
+			if expected.Severity == lint.Warning {
+				severity = protocol.DiagnosticSeverityWarning
+			}
+			if got.Message != expected.Message || got.Code == nil || got.Code.Value != expected.Rule || got.Range != spanToRange(expected.Span) || got.Severity == nil || *got.Severity != severity {
+				t.Errorf("%s diagnostic %d: %+v, want %+v", p.URI, j, got, expected)
+			}
+		}
+	}
+}
+
+// capturePublish returns a glsp.Context whose Notify records the diagnostics of the last textDocument/publishDiagnostics notification into *out.
 func capturePublish(out *[]protocol.Diagnostic) *glsp.Context {
 	return &glsp.Context{
 		Notify: func(method string, params any) {

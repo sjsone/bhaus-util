@@ -4,10 +4,8 @@
 package lint
 
 import (
-	"sort"
-
-	"github.com/sjsone/bhaus-util/pkg/analysis"
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/lint/rules"
 )
 
 // Severity classifies a diagnostic. Errors fail a lint run; warnings do not.
@@ -30,63 +28,35 @@ type Diagnostic struct {
 	URI      string
 	Span     ast.Span
 	Severity Severity
-	Rule     string // stable id: "syntax", "unresolved-ref", "duplicate-decl", "naming", "structure", "unknown-type", "intent-count"
+	Rule     string
 	Message  string
 }
 
-// ctx is the shared state each rule reads: the target file plus the semantic
-// analysis (symbol table + resolved references) built over the whole fileset.
-type ctx struct {
-	uri   string
-	file  *ast.File
-	table *analysis.SymbolTable
-	refs  []analysis.Reference
-}
-
-// rules is the ordered rule set. Order here does not affect output order,
-// because Check sorts diagnostics by position. It only affects the order in
-// which rules run.
-var rules = []func(*ctx) []Diagnostic{
-	ruleSyntax,
-	ruleUnresolved,
-	ruleInvalidTypeTarget,
-	ruleDuplicate,
-	ruleNaming,
-	ruleStructure,
-	ruleUnknownType,
-	ruleIntentCount,
-}
-
-// Check runs every rule over files. It returns the diagnostics anchored in
-// targetURI, sorted by (line, column). References resolve against the entire
-// fileset, so a type declared in an included file still resolves. Check
-// reports only problems located in targetURI; included files serve as
-// context, not as targets.
+// Check runs every rule over files. It returns the diagnostics anchored in targetURI, sorted by (line, column). References resolve against the entire fileset so a type declared in an included file still resolves. Check reports only problems located in targetURI; included files serve as context, not as targets.
 //
 // If targetURI is not present in files, Check returns nil.
 func Check(files map[string]*ast.File, targetURI string) []Diagnostic {
-	target := files[targetURI]
-	if target == nil {
+	return CheckFiles(files, []string{targetURI})
+}
+
+// CheckFiles runs every rule for the selected targets, sharing one symbol table and reference set across the entire fileset. Diagnostics are sorted by URI, line and column. Repeated targets are checked once; unknown targets are skipped.
+func CheckFiles(files map[string]*ast.File, targetURIs []string) []Diagnostic {
+	results := rules.CheckFiles(files, targetURIs)
+	if results == nil {
 		return nil
 	}
-
-	table := analysis.BuildSymbolTable(files)
-	refs := analysis.CollectReferences(files, table)
-	c := &ctx{uri: targetURI, file: target, table: table, refs: refs}
-
-	var diags []Diagnostic
-	for _, rule := range rules {
-		diags = append(diags, rule(c)...)
-	}
-
-	sort.SliceStable(diags, func(i, j int) bool {
-		a, b := diags[i].Span.Start, diags[j].Span.Start
-		if a.Line != b.Line {
-			return a.Line < b.Line
+	diagnostics := make([]Diagnostic, len(results))
+	for i, result := range results {
+		severity := Error
+		if result.Severity == rules.Warning {
+			severity = Warning
 		}
-		return a.Column < b.Column
-	})
-	return diags
+		diagnostics[i] = Diagnostic{
+			URI: result.URI, Span: result.Span, Severity: severity,
+			Rule: result.Rule, Message: result.Message,
+		}
+	}
+	return diagnostics
 }
 
 // HasError reports whether any diagnostic is error-severity. Consumers use it to decide process exit codes.

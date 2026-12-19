@@ -17,9 +17,12 @@ type Handler struct {
 	Cache     *parser.Cache         // tree-sitter trees (handler never imports tree-sitter)
 	Table     *analysis.SymbolTable // immutable symbol table, rebuilt on change
 
-	// definitionLinkSupport records whether the client accepts LocationLink[]
-	// (with an origin selection range) from textDocument/definition. Set from
-	// the client capabilities during Initialize.
+	// openDocuments distinguishes editor-owned buffers from disk-backed INCLUDEs.
+	openDocuments map[string]bool
+	clientURIs    map[string]string // canonical key → editor-supplied URI spelling
+	watchFiles    bool              // client supports dynamic file-watch registration
+
+	// definitionLinkSupport records whether the client accepts LocationLink[] (with an origin selection range) from textDocument/definition. Set from the client capabilities during Initialize.
 	definitionLinkSupport bool
 
 	// snippetSupport records whether completion insert text may use LSP snippet syntax such as Array[$0]. Set from client capabilities at Initialize.
@@ -28,9 +31,12 @@ type Handler struct {
 
 func NewHandler() *Handler {
 	handler := &Handler{
-		Documents: make(map[string]string),
-		Files:     make(map[string]*ast.File),
-		Cache:     parser.NewCache(),
+		Documents:     make(map[string]string),
+		Files:         make(map[string]*ast.File),
+		Cache:         parser.NewCache(),
+		Table:         analysis.BuildSymbolTable(nil),
+		openDocuments: make(map[string]bool),
+		clientURIs:    make(map[string]string),
 	}
 
 	protocolHandler := protocol.Handler{

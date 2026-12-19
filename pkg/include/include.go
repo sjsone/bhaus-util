@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
+	"github.com/sjsone/bhaus-util/pkg/util"
 )
 
 // Match returns the absolute filesystem paths of the files that the document at fileURI directly includes. It globs patterns relative to the document's own directory. The returned slice has no duplicates and keeps first-seen order. Match does not filter out the document's own path; callers already dedupe by URI.
@@ -17,7 +18,11 @@ func Match(fileURI, content string) []string {
 		return nil
 	}
 
-	dir := filepath.Dir(strings.TrimPrefix(fileURI, "file://"))
+	filePath, err := util.FileURIToPath(fileURI)
+	if err != nil {
+		return nil
+	}
+	dir := filepath.Dir(filePath)
 
 	var matches []string
 	seen := make(map[string]bool)

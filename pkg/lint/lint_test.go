@@ -271,6 +271,186 @@ func TestCheckUnknownTargetReturnsNil(t *testing.T) {
 	}
 }
 
+func TestOpenDecisionWarningRules(t *testing.T) {
+	tests := []struct {
+		name string
+		rule string
+		src  string
+	}{
+		{
+			name: "boolean parameter",
+			rule: "boolean-parameter",
+			src:  "VERSION 0.4\nFUNCTION setEnabled(enabled: Boolean)\n",
+		},
+		{
+			name: "ambiguous parameters",
+			rule: "ambiguous-parameters",
+			src:  "VERSION 0.4\nFUNCTION move(String, String)\n",
+		},
+		{
+			name: "parameter count",
+			rule: "parameter-count",
+			src:  "VERSION 0.4\nFUNCTION configure(String, Integer, Float, Boolean, UUID)\n",
+		},
+		{
+			name: "duplicate implements",
+			rule: "duplicate-implements",
+			src:  "VERSION 0.4\nPROTOCOL P:\nCLASS C IMPLEMENTS P, P:\n",
+		},
+		{
+			name: "redundant union",
+			rule: "redundant-union",
+			src:  "VERSION 0.4\nSTRUCT S:\n    PUBLIC value: String | String\n",
+		},
+		{
+			name: "intent mood",
+			rule: "intent-mood",
+			src:  "VERSION 0.4\nFUNCTION value(): String\n    > returns the result\n",
+		},
+		{
+			name: "duplicate intent",
+			rule: "duplicate-intent",
+			src:  "VERSION 0.4\nFUNCTION save()\n    > persist the value\n    > persist the value\n",
+		},
+		{
+			name: "duplicate connection",
+			rule: "duplicate-connection",
+			src: "VERSION 0.4\n" +
+				"SYSTEM A:\n    CONTAINER One:\n    CONTAINER Two:\n" +
+				"CONNECTION A.One -> A.Two\nCONNECTION A.One -> A.Two\n",
+		},
+		{
+			name: "self connection",
+			rule: "self-connection",
+			src: "VERSION 0.4\n" +
+				"SYSTEM A:\n    CONTAINER One:\n" +
+				"CONNECTION A.One -> A.One\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, ok := firstOfRule(checkSrc(t, tt.src), tt.rule)
+			if !ok {
+				t.Fatalf("expected %s diagnostic", tt.rule)
+			}
+			if d.Severity != Warning {
+				t.Fatalf("%s severity = %v, want warning", tt.rule, d.Severity)
+			}
+		})
+	}
+}
+
+func TestOpenDecisionErrorRules(t *testing.T) {
+	tests := []struct {
+		name string
+		rule string
+		src  string
+	}{
+		{
+			name: "duplicate parameter",
+			rule: "duplicate-parameter",
+			src:  "VERSION 0.4\nFUNCTION copy(value: String, value: String)\n",
+		},
+		{
+			name: "invalid type target",
+			rule: "invalid-type-target",
+			src:  "VERSION 0.4\nFUNCTION Handler()\nSTRUCT S:\n    PUBLIC handler: Handler\n",
+		},
+		{
+			name: "invalid inheritance target",
+			rule: "invalid-inheritance",
+			src:  "VERSION 0.4\nSTRUCT Base:\nCLASS Child EXTENDS Base:\n",
+		},
+		{
+			name: "inheritance cycle",
+			rule: "invalid-inheritance",
+			src:  "VERSION 0.4\nCLASS A EXTENDS B:\nCLASS B EXTENDS A:\n",
+		},
+		{
+			name: "invalid conformance target",
+			rule: "invalid-conformance",
+			src:  "VERSION 0.4\nSTRUCT P:\nCLASS C IMPLEMENTS P:\n",
+		},
+		{
+			name: "missing protocol member",
+			rule: "protocol-conformance",
+			src:  "VERSION 0.4\nPROTOCOL P:\n    PUBLIC run(): String\nCLASS C IMPLEMENTS P:\n",
+		},
+		{
+			name: "incompatible protocol member",
+			rule: "protocol-conformance",
+			src: "VERSION 0.4\nPROTOCOL P:\n    PUBLIC run(): String\n" +
+				"CLASS C IMPLEMENTS P:\n    PUBLIC run(): Integer\n",
+		},
+		{
+			name: "missing override marker",
+			rule: "override",
+			src: "VERSION 0.4\nCLASS Base:\n    PUBLIC run(): String\n" +
+				"CLASS Child EXTENDS Base:\n    PUBLIC run(): String\n",
+		},
+		{
+			name: "invalid override",
+			rule: "override",
+			src: "VERSION 0.4\nCLASS Base:\n    PUBLIC run(): String\n" +
+				"CLASS Child EXTENDS Base:\n    OVERRIDE PUBLIC stop(): String\n",
+		},
+		{
+			name: "zero bits width",
+			rule: "bits-width",
+			src:  "VERSION 0.4\nSTRUCT S:\n    PUBLIC flags: Bits<0>\n",
+		},
+		{
+			name: "unmatched include",
+			rule: "unmatched-include",
+			src:  "VERSION 0.4\nINCLUDE this_file_cannot_exist_743921.bhaus\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, ok := firstOfRule(checkSrc(t, tt.src), tt.rule)
+			if !ok {
+				t.Fatalf("expected %s diagnostic; got %v", tt.rule, checkSrc(t, tt.src))
+			}
+			if d.Severity != Error {
+				t.Fatalf("%s severity = %v, want error", tt.rule, d.Severity)
+			}
+		})
+	}
+}
+
+func TestProtocolConformanceAcceptsInheritedMember(t *testing.T) {
+	src := "VERSION 0.4\n" +
+		"PROTOCOL P:\n    PUBLIC run(): String\n" +
+		"CLASS Base:\n    PUBLIC run(): String\n" +
+		"CLASS Child EXTENDS Base IMPLEMENTS P:\n"
+	if got := rulesOf(checkSrc(t, src))["protocol-conformance"]; got != 0 {
+		t.Fatalf("inherited compatible member produced %d protocol-conformance diagnostics", got)
+	}
+}
+
+func TestOverrideAgainstExternIsNotRejected(t *testing.T) {
+	src := "VERSION 0.4\nEXTERN Framework/Base\n" +
+		"CLASS Child EXTENDS Framework/Base:\n    OVERRIDE PUBLIC run()\n"
+	if got := rulesOf(checkSrc(t, src))["override"]; got != 0 {
+		t.Fatalf("unverifiable override against EXTERN produced %d diagnostics", got)
+	}
+}
+
+func TestCleanCasesForConservativeWarnings(t *testing.T) {
+	src := "VERSION 0.4\n" +
+		"FUNCTION setEnabled(enabled: Boolean, notify: Boolean)\n" +
+		"FUNCTION move(from: String, to: String)\n" +
+		"FUNCTION value(): String\n    > return the result\n"
+	rules := rulesOf(checkSrc(t, src))
+	for _, rule := range []string{"boolean-parameter", "ambiguous-parameters", "intent-mood"} {
+		if rules[rule] != 0 {
+			t.Errorf("clean source produced %s diagnostic", rule)
+		}
+	}
+}
+
 func TestIterableReferencesResolve(t *testing.T) {
 	for _, tc := range []struct {
 		source     string

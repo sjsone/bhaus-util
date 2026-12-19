@@ -9,7 +9,7 @@ import (
 
 // TextDocumentDefinition handles the textDocument/definition request.
 func (h *Handler) TextDocumentDefinition(context *glsp.Context, params *protocol.DefinitionParams) (any, error) {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 	line, col := params.Position.Line, params.Position.Character
 	logger.Infof("definition: %s @ %d:%d", uri, line, col)
 
@@ -45,7 +45,7 @@ func (h *Handler) TextDocumentDefinition(context *glsp.Context, params *protocol
 			target := spanToRange(sym.Span)
 			links = append(links, protocol.LocationLink{
 				OriginSelectionRange: &origin,
-				TargetURI:            sym.URI,
+				TargetURI:            h.clientURI(sym.URI),
 				TargetRange:          target,
 				TargetSelectionRange: target,
 			})
@@ -56,7 +56,9 @@ func (h *Handler) TextDocumentDefinition(context *glsp.Context, params *protocol
 
 	locations := make([]protocol.Location, 0, len(syms))
 	for _, sym := range syms {
-		locations = append(locations, symbolToLocation(sym))
+		location := symbolToLocation(sym)
+		location.URI = h.clientURI(location.URI)
+		locations = append(locations, location)
 	}
 	logger.Infof("definition: %s @ %d:%d -> %d location(s)", uri, line, col, len(locations))
 	return locations, nil

@@ -14,7 +14,7 @@ import (
 
 // TextDocumentHover handles the textDocument/hover request.
 func (h *Handler) TextDocumentHover(context *glsp.Context, params *protocol.HoverParams) (*protocol.Hover, error) {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 	position := params.Position
 	logger.Infof("hover: %s @ %d:%d", uri, position.Line, position.Character)
 

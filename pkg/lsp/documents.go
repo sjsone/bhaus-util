@@ -1,26 +1,27 @@
 package lsp
 
 import (
-	"maps"
 	"os"
 
 	"github.com/sjsone/bhaus-util/pkg/analysis"
 	"github.com/sjsone/bhaus-util/pkg/include"
+	"github.com/sjsone/bhaus-util/pkg/util"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
 )
 
 // TextDocumentDidOpen handles the textDocument/didOpen notification
 func (h *Handler) TextDocumentDidOpen(context *glsp.Context, params *protocol.DidOpenTextDocumentParams) error {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 	content := params.TextDocument.Text
 	logger.Infof("didOpen: %s (%d bytes)", uri, len(content))
+	h.clientURIs[uri] = string(params.TextDocument.URI)
 	return h.updateFile(context, uri, content)
 }
 
 // TextDocumentDidChange handles the textDocument/didChange notification
 func (h *Handler) TextDocumentDidChange(context *glsp.Context, params *protocol.DidChangeTextDocumentParams) error {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 
 	// glsp decodes changes into TextDocumentContentChangeEventWhole or TextDocumentContentChangeEvent structs; asserting map[string]any would silently discard edits.
 	var content string
@@ -42,9 +43,9 @@ func (h *Handler) TextDocumentDidChange(context *glsp.Context, params *protocol.
 	return h.updateFile(context, uri, content)
 }
 
-// updateFile parses the given content. It caches the resulting AST. It
-// rebuilds the symbol table. It publishes diagnostics for any syntax errors.
+// updateFile parses the given content. It caches the resulting AST. It rebuilds the symbol table and republishes diagnostics for open buffers.
 func (h *Handler) updateFile(context *glsp.Context, uri, content string) error {
+	uri = util.CanonicalURI(uri)
 	file, err := h.Cache.Parse(uri, content)
 	if err != nil {
 		return err
@@ -52,18 +53,9 @@ func (h *Handler) updateFile(context *glsp.Context, uri, content string) error {
 
 	h.Documents[uri] = content
 	h.Files[uri] = file
+	h.openDocuments[uri] = true
 
-	// Load files pulled in via INCLUDE. This makes their declarations
-	// available for cross-file resolution (definition/hover of types like
-	// Base/Bla). Already loaded files are skipped. This keeps the operation
-	// cheap after the first parse.
-	h.loadIncludedFiles(uri, content)
-
-	// Rebuild the symbol table (now including any newly loaded include targets).
-	h.Table = analysis.BuildSymbolTable(h.Files)
-
-	// Publish diagnostics from the shared lint engine (syntax + semantic).
-	h.publishDiagnostics(context, uri)
+	h.refreshFiles(context)
 
 	logger.Infof("parsed %s: %d decls, %d comments, %d error(s)",
 		uri, len(file.Decls), len(file.Comments), len(file.Errors))
@@ -71,44 +63,27 @@ func (h *Handler) updateFile(context *glsp.Context, uri, content string) error {
 	return nil
 }
 
-// TextDocumentDidClose handles the textDocument/didClose notification. The
-// client has given up ownership of the buffer. The server releases the
-// content, the AST and the cached tree-sitter tree. Without this release,
-// the three maps grow for every file ever opened. The trees also keep
-// holding C memory for the lifetime of the session.
-//
-// Eviction alone would be wrong. The closed file may still be an INCLUDE
-// target of a file that is still open. To handle this, the server
-// re-resolves the includes of the remaining files afterwards. This reloads
-// the closed file from disk when needed. Cross-file definition and hover
-// keep working in the files the user is still editing.
+// TextDocumentDidClose releases the editor buffer. If another open document includes this file, refreshFiles reloads its saved contents from disk.
 func (h *Handler) TextDocumentDidClose(context *glsp.Context, params *protocol.DidCloseTextDocumentParams) error {
-	uri := string(params.TextDocument.URI)
+	uri := util.CanonicalURI(string(params.TextDocument.URI))
 
-	if _, tracked := h.Files[uri]; !tracked {
-		logger.Debugf("didClose: %s was not tracked, nothing to release", uri)
+	if !h.openDocuments[uri] {
+		logger.Debugf("didClose: %s was not open, nothing to release", uri)
 		return nil
 	}
 
 	logger.Infof("didClose: releasing %s", uri)
-	delete(h.Documents, uri)
-	delete(h.Files, uri)
-	h.Cache.Remove(uri)
-
-	// Snapshot before recursing. loadIncludedFiles writes into h.Documents.
-	// Iterating a map while it is being written panics.
-	remaining := make(map[string]string, len(h.Documents))
-	maps.Copy(remaining, h.Documents)
-	for openURI, content := range remaining {
-		h.loadIncludedFiles(openURI, content)
+	closedURI := h.clientURI(uri)
+	delete(h.openDocuments, uri)
+	delete(h.clientURIs, uri)
+	h.removeFile(uri)
+	h.refreshFiles(context)
+	// Clear the closed buffer's diagnostics even when it remains an INCLUDE.
+	if context != nil {
+		context.Notify(protocol.ServerTextDocumentPublishDiagnostics, protocol.PublishDiagnosticsParams{
+			URI: closedURI, Diagnostics: []protocol.Diagnostic{},
+		})
 	}
-
-	h.Table = analysis.BuildSymbolTable(h.Files)
-
-	// lint.Check returns nothing for a URI it no longer holds. This publishes
-	// an empty array. That clears the diagnostics the client is still
-	// showing.
-	h.publishDiagnostics(context, uri)
 
 	return nil
 }
@@ -122,55 +97,67 @@ func (h *Handler) TextDocumentDidSave(context *glsp.Context, params *protocol.Di
 // WorkspaceDidChangeWatchedFiles handles the workspace/didChangeWatchedFiles notification
 func (h *Handler) WorkspaceDidChangeWatchedFiles(context *glsp.Context, params *protocol.DidChangeWatchedFilesParams) error {
 	for _, change := range params.Changes {
-		uri := string(change.URI)
-		if change.Type == protocol.FileChangeTypeDeleted {
-			delete(h.Documents, uri)
-			delete(h.Files, uri)
-			h.Cache.Remove(uri)
+		uri := util.CanonicalURI(string(change.URI))
+		// The client owns open buffers, including unsaved edits and files deleted on disk. Only invalidate disk-backed dependencies.
+		if !h.openDocuments[uri] {
+			h.removeFile(uri)
 		}
 	}
-	h.Table = analysis.BuildSymbolTable(h.Files)
+	// Re-expand patterns for creates as well as changes and deletions.
+	h.refreshFiles(context)
 	return nil
 }
 
-// loadIncludedFiles parses INCLUDE directives in the given content. It loads
-// the matching files. Pattern extraction and globbing live in pkg/include,
-// shared with the CLI linter. This method owns only the LSP-specific
-// recursion and Handler-backed storage. It skips already-loaded files,
-// caches the parse and recurses.
-func (h *Handler) loadIncludedFiles(uri, content string) {
-	for _, match := range include.Match(uri, content) {
-		matchURI := "file://" + match
-		if matchURI == uri {
-			continue // skip the current file itself
-		}
-		if _, exists := h.Documents[matchURI]; exists {
-			continue // already loaded
-		}
-
-		logger.Debugf("includes: loading %s", match)
-		fileContent, err := loadFileContent(match)
-		if err != nil {
-			logger.Errorf("includes: cannot read %s: %v", match, err)
-			continue
-		}
-
-		h.Documents[matchURI] = fileContent
-		file, err := h.Cache.Parse(matchURI, fileContent)
-		if err != nil {
-			logger.Errorf("includes: cannot parse %s: %v", match, err)
-			continue
-		}
-
-		h.Files[matchURI] = file
-		logger.Infof("includes: loaded %s (%d decls)", match, len(file.Decls))
-
-		// Recursively load any includes in this file.
-		h.loadIncludedFiles(matchURI, fileContent)
-	}
+func (h *Handler) removeFile(uri string) {
+	delete(h.Documents, uri)
+	delete(h.Files, uri)
+	h.Cache.Remove(uri)
 }
 
-// loadFileContent reads a file from disk
+// refreshFiles traces INCLUDEs from open buffers, reusing cached parses until invalidated by a file event. A fresh traversal handles changed patterns, shared dependencies and cycles without retaining unreachable trees.
+func (h *Handler) refreshFiles(context *glsp.Context) {
+	reachable := make(map[string]bool)
+	var visit func(string)
+	visit = func(uri string) {
+		if reachable[uri] {
+			return
+		}
+		reachable[uri] = true
+		for _, match := range include.Match(uri, h.Documents[uri]) {
+			matchURI := util.PathToURI(match)
+			if reachable[matchURI] {
+				continue
+			}
+			if _, exists := h.Files[matchURI]; !exists {
+				content, err := loadFileContent(match)
+				if err != nil {
+					logger.Errorf("includes: cannot read %s: %v", match, err)
+					continue
+				}
+				file, err := h.Cache.Parse(matchURI, content)
+				if err != nil {
+					logger.Errorf("includes: cannot parse %s: %v", match, err)
+					continue
+				}
+				h.Documents[matchURI] = content
+				h.Files[matchURI] = file
+			}
+			visit(matchURI)
+		}
+	}
+	for uri := range h.openDocuments {
+		visit(uri)
+	}
+	for uri := range h.Files {
+		if !reachable[uri] {
+			h.removeFile(uri)
+		}
+	}
+	h.Table = analysis.BuildSymbolTable(h.Files)
+	// Resolution uses the shared fileset so even another open document's diagnostics can change when declarations are added or removed.
+	h.publishDiagnostics(context)
+}
+
 func loadFileContent(path string) (string, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {

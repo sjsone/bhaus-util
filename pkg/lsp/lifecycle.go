@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"github.com/sjsone/bhaus-util/pkg/util"
 	"github.com/sjsone/bhaus-util/pkg/version"
 	"github.com/tliron/glsp"
 	protocol "github.com/tliron/glsp/protocol_3_16"
@@ -19,19 +20,21 @@ func (h *Handler) Initialize(context *glsp.Context, params *protocol.InitializeP
 		h.snippetSupport = *td.Completion.CompletionItem.SnippetSupport
 		logger.Debugf("initialize: client completion snippetSupport=%t", h.snippetSupport)
 	}
+	if ws := params.Capabilities.Workspace; ws != nil && ws.DidChangeWatchedFiles != nil && ws.DidChangeWatchedFiles.DynamicRegistration != nil {
+		h.watchFiles = *ws.DidChangeWatchedFiles.DynamicRegistration
+	}
 
 	if params.RootURI != nil {
-		h.RootURI = string(*params.RootURI)
+		h.RootURI = util.CanonicalURI(string(*params.RootURI))
 		logger.Infof("initialize: workspace root %s", h.RootURI)
 	} else if params.RootPath != nil {
-		// Fallback to rootPath if available
-		h.RootURI = "file://" + *params.RootPath
+		h.RootURI = util.PathToURI(*params.RootPath)
 		logger.Infof("initialize: workspace root (from rootPath) %s", h.RootURI)
 	}
 
 	triggerChars := []string{" ", "\n", "."}
 	capabilities := protocol.ServerCapabilities{
-		TextDocumentSync:        protocol.TextDocumentSyncKindFull, // Full sync
+		TextDocumentSync:        protocol.TextDocumentSyncKindFull,
 		DefinitionProvider:      true,
 		ReferencesProvider:      true,
 		DocumentSymbolProvider:  true,
@@ -54,6 +57,16 @@ func (h *Handler) Initialize(context *glsp.Context, params *protocol.InitializeP
 // Initialized handles the LSP initialized notification
 func (h *Handler) Initialized(context *glsp.Context, params *protocol.InitializedParams) error {
 	logger.Info("initialized: BHaus language server ready")
+	if h.watchFiles && context != nil && context.Call != nil {
+		context.Call(protocol.ServerClientRegisterCapability, protocol.RegistrationParams{
+			Registrations: []protocol.Registration{{
+				ID: "bhaus-file-watches", Method: protocol.MethodWorkspaceDidChangeWatchedFiles,
+				RegisterOptions: protocol.DidChangeWatchedFilesRegistrationOptions{
+					Watchers: []protocol.FileSystemWatcher{{GlobPattern: "**/*.bhaus"}},
+				},
+			}},
+		}, nil)
+	}
 	return nil
 }
 

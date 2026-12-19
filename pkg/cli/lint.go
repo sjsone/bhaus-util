@@ -6,15 +6,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/sjsone/bhaus-util/pkg/lint"
+	"github.com/sjsone/bhaus-util/pkg/util"
 )
 
-// handleLint lints a single .bhaus file. It also loads the files it includes,
-// for reference resolution, but does not lint them. It reports diagnostics
-// as text or JSON. It exits non-zero when it finds any error-severity
-// diagnostic. Warnings alone do not fail the run.
+// handleLint checks files or directory trees, defaulting to the current directory. Selected files share reference context; INCLUDEs outside the selection provide context only. Errors fail the run; warnings alone do not.
 func handleLint(args []string) int {
 	if len(args) >= 1 && isHelpFlag(args[0]) {
 		lintUsage(os.Stdout)
@@ -30,21 +27,17 @@ func handleLint(args []string) int {
 	}
 
 	rest := fs.Args()
-	if len(rest) != 1 {
-		lintUsage(os.Stderr)
-		return 1
-	}
 	if *format != "text" && *format != "json" {
 		fmt.Fprintf(os.Stderr, "bhaus-util: unknown --format %q (want \"text\" or \"json\")\n", *format)
 		return 1
 	}
 
-	files, rootURI, err := lint.Load(rest[0])
+	files, targets, err := lint.LoadPaths(rest...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bhaus-util: %v\n", err)
 		return 1
 	}
-	diags := lint.Check(files, rootURI)
+	diags := lint.CheckFiles(files, targets)
 
 	if *format == "json" {
 		if err := renderJSON(os.Stdout, diags); err != nil {
@@ -112,7 +105,7 @@ func renderJSON(w io.Writer, diags []lint.Diagnostic) error {
 
 // displayPath turns a file:// URI into a filesystem path for display.
 func displayPath(uri string) string {
-	return strings.TrimPrefix(uri, "file://")
+	return util.URIToPath(uri)
 }
 
 func plural(n int, noun string) string {
@@ -123,15 +116,19 @@ func plural(n int, noun string) string {
 }
 
 func lintUsage(w io.Writer) {
-	fmt.Fprint(w, `bhaus-util lint — check a .bhaus file for problems
+	fmt.Fprint(w, `bhaus-util lint: check .bhaus files or a project for problems
 
 Usage:
-  bhaus-util lint [--format text|json] <file>
+  bhaus-util lint [--format text|json] [path...]
 
 Arguments:
-  <file>    Path to a single .bhaus file to check. Files it INCLUDEs are loaded
-            too (for cross-file reference resolution) but are not themselves
-            linted.
+  [path...] Files or directories to check. Default: current directory.
+            Directories are searched recursively for .bhaus files, skipping
+            hidden directories, vendor, node_modules and symlinks.
+            Explicit paths can select skipped files and directories.
+            Each selected file is checked once, in path order. Selected files
+            share reference scope. INCLUDEs outside the selection provide
+            context only. An empty selection is an error.
 
 Flags:
   --format text|json   Output format. Default: text.
@@ -146,9 +143,12 @@ Checks:
 
 Exit code:
   0   no error-severity diagnostics (warnings alone still exit 0)
-  1   at least one error-severity diagnostic or the file could not be read
+  1   errors found, a selected path could not be read or no files found
 
 Examples:
+  bhaus-util lint
+  bhaus-util lint --format json ./design
+  bhaus-util lint domain/ services/
   bhaus-util lint domain/user.bhaus
   bhaus-util lint --format json domain/user.bhaus
 `)

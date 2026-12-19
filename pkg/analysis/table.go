@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
@@ -24,7 +25,14 @@ func BuildSymbolTable(files map[string]*ast.File) *SymbolTable {
 		byURI:    make(map[string][]Symbol),
 	}
 
-	for uri, file := range files {
+	// Stable insertion order also makes duplicate locations and resolution of duplicate names deterministic across project lint runs.
+	uris := make([]string, 0, len(files))
+	for uri := range files {
+		uris = append(uris, uri)
+	}
+	sort.Strings(uris)
+	for _, uri := range uris {
+		file := files[uri]
 		if file == nil {
 			continue
 		}
@@ -38,7 +46,7 @@ func BuildSymbolTable(files map[string]*ast.File) *SymbolTable {
 				}
 				t.byURI[uri] = append(t.byURI[uri], sym)
 			},
-			nil, // no ref-collection during table build
+			nil,
 		)
 	}
 	return t
