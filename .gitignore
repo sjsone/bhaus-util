@@ -11,6 +11,8 @@ docs/superpowers
 CLAUDE.md
 *.wasm
 
+*.db
+
 go.work
 go.work.sum
 
