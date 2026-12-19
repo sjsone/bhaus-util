@@ -125,7 +125,7 @@ func declAtPath(path []ast.Node, i int, uri string, table *SymbolTable) (Symbol,
 			return Symbol{}, false
 		}
 		switch path[i-1].(type) {
-		case *ast.ClassDecl, *ast.StructDecl, *ast.ProtocolDecl,
+		case *ast.ClassDecl, *ast.StructDecl, *ast.ProtocolDecl, *ast.EnumDecl,
 			*ast.FunctionDecl, *ast.ExternDecl:
 			full := n.String()
 			if s, ok := table.LookupFull(full); ok {
@@ -143,7 +143,7 @@ func declAtPath(path []ast.Node, i int, uri string, table *SymbolTable) (Symbol,
 			return Symbol{}, false
 		}
 		switch path[i-1].(type) {
-		case *ast.PropertyMember, *ast.MethodMember,
+		case *ast.EnumCase, *ast.PropertyMember, *ast.MethodMember,
 			*ast.SystemDecl, *ast.ContainerDecl, *ast.ComponentDecl:
 			name := n.Name
 			for _, s := range table.LookupSimple(name) {

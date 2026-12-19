@@ -25,6 +25,7 @@ import (
 // width. Languages without sized integers can ignore N and return a constant type.
 type TypeMap struct {
 	Simple   map[string]string
+	Iterable string
 	Array    string
 	Optional string
 	Union    string
@@ -47,6 +48,12 @@ func (m TypeMap) Render(t ast.TypeRef) string {
 		return apply(m.Named, typ.Name.Simple())
 	case *ast.ArrayType:
 		return apply(m.Array, m.Render(typ.Elem))
+	case *ast.IterableType:
+		pattern := m.Iterable
+		if pattern == "" {
+			pattern = m.Array
+		}
+		return apply(pattern, m.Render(typ.Elem))
 	case *ast.BitsType:
 		if m.Bits == nil || typ.Width == nil {
 			return ""
@@ -123,4 +130,10 @@ type PropertyView struct {
 type ParamView struct {
 	Name string
 	Type string
+}
+
+// EnumView supplies case names to an external language enum template.
+type EnumView struct {
+	Name  string
+	Cases []string
 }

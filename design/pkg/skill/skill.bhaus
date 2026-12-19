@@ -1,4 +1,4 @@
-VERSION 0.1
+VERSION 0.4
 
 # Go type fs.FS is defined outside this design.
 EXTERN Fs/FS

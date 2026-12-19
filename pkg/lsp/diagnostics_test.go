@@ -28,7 +28,7 @@ func TestDidOpenPublishesUnresolvedRef(t *testing.T) {
 	ctx := capturePublish(&got)
 
 	uri := "file:///m.bhaus"
-	src := "VERSION 0.1\nSTRUCT S:\n    PUBLIC x: Missing/Type\n"
+	src := "VERSION 0.4\nSTRUCT S:\n    PUBLIC x: Missing/Type\n"
 	if err := h.TextDocumentDidOpen(ctx, &protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{URI: protocol.DocumentUri(uri), Text: src},
 	}); err != nil {
@@ -52,7 +52,7 @@ func TestDidOpenPublishesUnknownTypeWarning(t *testing.T) {
 	ctx := capturePublish(&got)
 
 	uri := "file:///m.bhaus"
-	src := "VERSION 0.1\nSTRUCT S:\n    PUBLIC x: Unknown\n"
+	src := "VERSION 0.4\nSTRUCT S:\n    PUBLIC x: Unknown\n"
 	if err := h.TextDocumentDidOpen(ctx, &protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{URI: protocol.DocumentUri(uri), Text: src},
 	}); err != nil {
@@ -88,7 +88,7 @@ func TestDidOpenPublishesIntentCountSeverities(t *testing.T) {
 			h := NewHandler()
 			var got []protocol.Diagnostic
 			ctx := capturePublish(&got)
-			src := "VERSION 0.1\nFUNCTION work()\n"
+			src := "VERSION 0.4\nFUNCTION work()\n"
 			for i := 0; i < tt.count; i++ {
 				src += "    > do one step\n"
 			}
@@ -119,7 +119,7 @@ func TestCleanFileClearsDiagnostics(t *testing.T) {
 
 	uri := "file:///m.bhaus"
 	// Start broken so there is something to clear.
-	broken := "VERSION 0.1\nSTRUCT S:\n    PUBLIC x: Missing/Type\n"
+	broken := "VERSION 0.4\nSTRUCT S:\n    PUBLIC x: Missing/Type\n"
 	if err := h.TextDocumentDidOpen(ctx, &protocol.DidOpenTextDocumentParams{
 		TextDocument: protocol.TextDocumentItem{URI: protocol.DocumentUri(uri), Text: broken},
 	}); err != nil {
@@ -130,7 +130,7 @@ func TestCleanFileClearsDiagnostics(t *testing.T) {
 	}
 
 	// Fix it. To clear diagnostics, the handler must publish an empty (but non-nil) array.
-	clean := "VERSION 0.1\nSTRUCT S:\n    PUBLIC x: Integer\n"
+	clean := "VERSION 0.4\nSTRUCT S:\n    PUBLIC x: Integer\n"
 	if err := h.TextDocumentDidChange(ctx, &protocol.DidChangeTextDocumentParams{
 		TextDocument: protocol.VersionedTextDocumentIdentifier{
 			TextDocumentIdentifier: protocol.TextDocumentIdentifier{URI: protocol.DocumentUri(uri)},

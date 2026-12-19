@@ -7,6 +7,36 @@ import (
 	"github.com/sjsone/bhaus-util/pkg/ast"
 )
 
+func TestTypeScriptCompoundTypeGrouping(t *testing.T) {
+	text := &ast.SimpleType{Name: "String"}
+	number := &ast.SimpleType{Name: "Integer"}
+	optional := func(t ast.TypeRef) ast.TypeRef { return &ast.OptionalType{Inner: t} }
+	array := func(t ast.TypeRef) ast.TypeRef { return &ast.ArrayType{Elem: t} }
+	union := &ast.UnionType{Left: text, Right: number}
+	for _, tc := range []struct {
+		name string
+		typ  ast.TypeRef
+		want string
+	}{
+		{"primitive", array(text), "Array<string>"},
+		{"nullable elements", array(optional(text)), "Array<string | null>"},
+		{"union elements", array(union), "Array<string | number>"},
+		{"nullable array", optional(array(text)), "Array<string> | null"},
+		{"nested nullable arrays", array(optional(array(optional(union)))), "Array<Array<string | number | null> | null>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := render(t, mustGet(t, "typescript"), &ast.StructDecl{
+				Name: qname("Bag"), Members: []ast.StructMember{
+					&ast.PropertyMember{Name: &ast.Ident{Name: "values"}, Type: tc.typ},
+				},
+			})
+			if !strings.Contains(out, "values: "+tc.want+";") {
+				t.Fatalf("wrong type grouping, want %q:\n%s", tc.want, out)
+			}
+		})
+	}
+}
+
 func TestTSClassWithMethodAndImplements(t *testing.T) {
 	decl := &ast.ClassDecl{
 		Name:       qname("UserController"),
@@ -74,7 +104,7 @@ func TestTSUnionAndArray(t *testing.T) {
 		Result: &ast.UnionType{Left: &ast.SimpleType{Name: "String"}, Right: &ast.SimpleType{Name: "Integer"}},
 	}
 	out := render(t, mustGet(t, "typescript"), decl)
-	if !strings.Contains(out, "function pick(xs: string[]): string | number {") {
+	if !strings.Contains(out, "function pick(xs: Array<string>): string | number {") {
 		t.Errorf("missing function signature\n%s", out)
 	}
 }

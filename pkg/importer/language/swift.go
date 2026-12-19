@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/sjsone/bhaus-util/pkg/importer"
+	"github.com/sjsone/bhaus-util/pkg/syntax"
 )
 
 func init() { importer.Register(swiftImporter{}) }
@@ -164,7 +165,7 @@ func (swiftImporter) Import(sources []importer.SourceFile) (importer.Result, err
 	result := importer.Result{Files: make([]importer.GeneratedFile, 0, len(designs))}
 	for _, design := range designs {
 		design.content = renderSwiftDesign(design, world)
-		if strings.TrimSpace(design.content) == "VERSION 0.1" {
+		if strings.TrimSpace(design.content) == "VERSION "+syntax.CurrentVersion {
 			result.Skipped = append(result.Skipped, importer.SkippedFile{
 				Path: design.source.outputPath, Reason: "Swift file has no importable declarations",
 			})
@@ -335,7 +336,7 @@ func relativeSwiftInclude(from, to string) string {
 
 func renderSwiftDesign(design *swiftDesign, world *swiftWorld) string {
 	var b strings.Builder
-	b.WriteString("VERSION 0.1\n")
+	b.WriteString("VERSION " + syntax.CurrentVersion + "\n")
 
 	includes := sortedKeys(design.includes)
 	for _, include := range includes {
@@ -349,6 +350,11 @@ func renderSwiftDesign(design *swiftDesign, world *swiftWorld) string {
 			continue
 		}
 		name := swiftDeclName(decl, world)
+		if decl.kind == "enum" && len(decl.enumCases) > 0 && len(decl.inherits) == 0 && len(decl.methods) == 0 && len(decl.staticFuncs) == 0 && !strings.Contains(strings.Join(decl.enumCases, ""), "(") {
+			renderComments(&b, "", decl.comments)
+			renderImportedEnum(&b, name, decl.enumCases)
+			continue
+		}
 		comment := fmt.Sprintf("Swift %s %s has no direct BHaus representation.", decl.kind, decl.name)
 		if decl.kind == "enum" && len(decl.enumCases) > 0 {
 			comment = fmt.Sprintf("Swift enum %s has cases: %s.", decl.name, strings.Join(decl.enumCases, ", "))

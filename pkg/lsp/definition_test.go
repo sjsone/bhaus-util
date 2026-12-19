@@ -12,8 +12,8 @@ import (
 func openModelWithInclude(t *testing.T) (*Handler, string) {
 	t.Helper()
 	dir := t.TempDir()
-	base := "VERSION 0.1\nPROTOCOL Base/Entity:\n    PUBLIC raw: String\nPROTOCOL Base/Bla:\n    PUBLIC rec: Base/Entity\n"
-	model := "VERSION 0.1\nINCLUDE *\n\nCLASS Model IMPLEMENTS Base/Entity:\n    PUBLIC test: Base/Bla\n"
+	base := "VERSION 0.4\nPROTOCOL Base/Entity:\n    PUBLIC raw: String\nPROTOCOL Base/Bla:\n    PUBLIC rec: Base/Entity\n"
+	model := "VERSION 0.4\nINCLUDE *\n\nCLASS Model IMPLEMENTS Base/Entity:\n    PUBLIC test: Base/Bla\n"
 	os.WriteFile(filepath.Join(dir, "base.bhaus"), []byte(base), 0o644)
 	mp := filepath.Join(dir, "model.bhaus")
 	os.WriteFile(mp, []byte(model), 0o644)

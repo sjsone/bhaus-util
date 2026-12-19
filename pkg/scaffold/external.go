@@ -19,13 +19,14 @@ type yamlDef struct {
 	Extension string            `yaml:"file_extension"` // output file extension (default: language name)
 	Types     map[string]string `yaml:"types"`
 	Formats   yamlFormats       `yaml:"formats"`
-	Templates map[string]string `yaml:"templates"` // keys: class, protocol, struct, function
+	Templates map[string]string `yaml:"templates"` // keys: class, protocol, struct, function, enum
 }
 
 // yamlFormats holds the compound-type and parameter format strings. Type formats
 // feed TypeMap. Param and ParamSep control parameter-list rendering.
 type yamlFormats struct {
 	Array    string `yaml:"array"`
+	Iterable string `yaml:"iterable"`
 	Optional string `yaml:"optional"`
 	Union    string `yaml:"union"`
 	Named    string `yaml:"named"`
@@ -86,6 +87,7 @@ func loadYAMLDef(data []byte) (Scaffolder, error) {
 		types: TypeMap{
 			Simple:   def.Types,
 			Array:    def.Formats.Array,
+			Iterable: def.Formats.Iterable,
 			Optional: def.Formats.Optional,
 			Union:    def.Formats.Union,
 			Named:    named,
@@ -135,6 +137,16 @@ func (s *yamlScaffolder) Scaffold(decls []ast.Decl) ([]GeneratedFile, error) {
 			data any
 		)
 		switch decl := d.(type) {
+		case *ast.EnumDecl:
+			if s.tmpl.Lookup("enum") == nil {
+				return nil, fmt.Errorf("%s has no enum template", s.lang)
+			}
+			tmpl = "enum"
+			view := EnumView{Name: decl.Name.Simple()}
+			for _, c := range decl.Cases {
+				view.Cases = append(view.Cases, c.Name.Name)
+			}
+			data = view
 		case *ast.ClassDecl:
 			tmpl, data = "class", s.classView(decl.Name.Simple(), decl.Extends, decl.Implements, Members(decl.Members))
 		case *ast.StructDecl:

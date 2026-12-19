@@ -28,7 +28,7 @@ The first meaningful statement MUST be the version: the keyword `VERSION`,
 whitespace, then a SemVer version designator.
 
 ```bhaus
-VERSION 0.1
+VERSION 0.4
 ```
 
 ## Include
@@ -39,18 +39,18 @@ sibling files.
 
 ## Simple types
 
-A simple type is conceptually a single value. Some have short aliases.
+A simple type is a single value. Use the canonical spelling; built-in aliases are not supported.
 
-| Type | Alias | Meaning |
-| --- | --- | --- |
-| `Character` | `Char` | one character of an alphabet |
-| `String` | | a list of characters |
-| `Integer` | `Int` | signed integer, platform-largest by default |
-| `UnsignedInteger` | `UInt` | unsigned integer |
-| `Float` | | signed floating point, platform-largest by default |
-| `UnsignedFloat` | `UFloat` | unsigned floating point |
-| `Boolean` | `Bool` | `True` or `False` |
-| `Bits<N>` | | fixed-width bit sequence, e.g. `Bits<8>` |
+| Type | Meaning |
+| --- | --- |
+| `Character` | one character of an alphabet |
+| `String` | a list of characters |
+| `Integer` | signed integer, platform-largest by default |
+| `UnsignedInteger` | unsigned integer |
+| `Float` | signed floating point, platform-largest by default |
+| `UnsignedFloat` | unsigned floating point |
+| `Boolean` | `True` or `False` |
+| `Bits<N>` | fixed-width bit sequence, e.g. `Bits<8>` |
 
 ## Type modifiers
 
@@ -62,6 +62,8 @@ A simple type is conceptually a single value. Some have short aliases.
 
 - `Array[Type]` — the `Array` keyword, `[`, the element `Type`, then `]`.
   Nests infinitely: `Array[Array[Array[String]]]`.
+
+- `Iterable[Type]` describes a traversable source of elements without requiring indexing, a length or stored elements. It may be lazy or single-pass. Nest and combine it with arrays and optionals as needed.
 
 Future group types (`Set`, `Tuple`, ...) may follow the same bracket form.
 
@@ -77,7 +79,7 @@ defined elsewhere you don't want to import) so `unresolved-ref` stays quiet.
 
 ## Functions and methods
 
-**Free function** (top level): `FUNCTION` (or `FUNC`), whitespace, contextual
+**Free function** (top level): `FUNCTION`, whitespace, contextual
 name, `(`, optional comma-separated parameter types, `)`. With a return type,
 follow `)` with `:`, whitespace, and the return type/name.
 
@@ -182,3 +184,14 @@ CONTAINER Backend:
 
 The shorthand MUST NOT appear at the top level — there is no enclosing element
 to supply the source.
+
+## Named enums (language 0.4)
+
+Use `ENUM Name:` with one or more `CASE caseName` lines for a closed set of public named alternatives. Case names must be unique within an enum. Cases have no payloads, backing values, visibility modifiers or methods. Use the enum name in type positions and `?EnumName` for optional values.
+
+```bhaus
+VERSION 0.4
+ENUM Domain/Status:
+    CASE pending
+    CASE complete
+```

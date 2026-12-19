@@ -79,6 +79,16 @@ func (h *Handler) TextDocumentHover(context *glsp.Context, params *protocol.Hove
 // fenced bhaus block, while C4 symbols use a compact heading and description.
 func hoverMarkdown(sym analysis.Symbol) string {
 	switch sym.Kind {
+	case analysis.KindEnum:
+		s := "```bhaus\nENUM " + sym.FullName + ":"
+		if d, ok := sym.Decl.(*ast.EnumDecl); ok {
+			for _, c := range d.Cases {
+				s += "\n    CASE " + c.Name.Name
+			}
+		}
+		return s + "\n```"
+	case analysis.KindEnumCase:
+		return "```bhaus\nCASE " + sym.Name + "\n```"
 	case analysis.KindClass:
 		var s strings.Builder
 		s.WriteString("```bhaus\n" + keyword.Class + " " + sym.FullName)
@@ -271,6 +281,8 @@ func typeToString(tr ast.TypeRef) string {
 		return t.Name.String()
 	case *ast.ArrayType:
 		return "Array[" + typeToString(t.Elem) + "]"
+	case *ast.IterableType:
+		return "Iterable[" + typeToString(t.Elem) + "]"
 	case *ast.BitsType:
 		return fmt.Sprintf("Bits<%d>", t.Width.Value)
 	case *ast.OptionalType:

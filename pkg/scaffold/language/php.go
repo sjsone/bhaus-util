@@ -27,19 +27,15 @@ var phpTypes = scaffold.TypeMap{
 	Simple: map[string]string{
 		"String":          "string",
 		"Integer":         "int",
-		"Int":             "int",
 		"Float":           "float",
 		"Boolean":         "bool",
-		"Bool":            "bool",
 		"Character":       "string",
-		"Char":            "string",
 		"UnsignedInteger": "int",
-		"UInt":            "int",
 		"UnsignedFloat":   "float",
-		"UFloat":          "float",
 		"Unknown":         "mixed",
 	},
 	Array:    "array",
+	Iterable: "iterable",
 	Optional: "?%s",
 	Union:    "%s|%s",
 	Named:    "%s",
@@ -51,6 +47,8 @@ func (s phpScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, err
 	for _, d := range decls {
 		var f *scaffold.GeneratedFile
 		switch decl := d.(type) {
+		case *ast.EnumDecl:
+			f = enumFile("php", decl)
 		case *ast.ClassDecl:
 			f = s.classFile(decl.Name, decl.Extends, decl.Implements, scaffold.Members(decl.Members))
 		case *ast.StructDecl:

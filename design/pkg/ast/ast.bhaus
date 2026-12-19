@@ -1,4 +1,4 @@
-VERSION 0.1
+VERSION 0.4
 
 # Go enum ConnectionArrow has values: arrowUnidirectional, arrowBidirectional, arrowShorthand.
 EXTERN Ast/ConnectionArrow
@@ -131,7 +131,19 @@ CLASS Ast/ProtocolDecl IMPLEMENTS Ast/Decl:
     PUBLIC members: Array[Ast/ProtocolMember]
     PRIVATE declNode()
 
-# FunctionDecl is a top-level FUNCTION/FUNC declaration.
+# EnumDecl declares a closed set of named cases.
+CLASS Ast/EnumDecl IMPLEMENTS Ast/Decl:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/QualifiedName
+    PUBLIC cases: Array[?Ast/EnumCase]
+    PRIVATE declNode()
+
+# EnumCase is a named alternative without a payload.
+CLASS Ast/EnumCase IMPLEMENTS Ast/Node:
+    PUBLIC base: Ast/Base
+    PUBLIC name: ?Ast/Ident
+
+# FunctionDecl is a top-level FUNCTION declaration.
 # FUNCTION calculateTotal(Array[Integer]): Integer
 CLASS Ast/FunctionDecl IMPLEMENTS Ast/Decl:
     PUBLIC base: Ast/Base
@@ -143,7 +155,7 @@ CLASS Ast/FunctionDecl IMPLEMENTS Ast/Decl:
     PUBLIC intents: Array[?Ast/FunctionalIntent]
     PRIVATE declNode()
 
-# VersionDecl is the VERSION directive: VERSION 0.1
+# VersionDecl is the VERSION directive: VERSION 0.4
 CLASS Ast/VersionDecl IMPLEMENTS Ast/Decl:
     PUBLIC base: Ast/Base
     PUBLIC version: String
@@ -245,6 +257,12 @@ CLASS Ast/NamedType IMPLEMENTS Ast/TypeRef:
 
 # ArrayType is Array[ElementType].
 CLASS Ast/ArrayType IMPLEMENTS Ast/TypeRef:
+    PUBLIC base: Ast/Base
+    PUBLIC elem: Ast/TypeRef
+    PRIVATE typeRefNode()
+
+# IterableType is Iterable[ElementType].
+CLASS Ast/IterableType IMPLEMENTS Ast/TypeRef:
     PUBLIC base: Ast/Base
     PUBLIC elem: Ast/TypeRef
     PRIVATE typeRefNode()

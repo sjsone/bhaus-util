@@ -15,8 +15,8 @@ import (
 // error on Base/Bla in a file that includes its definitions.
 func TestIncludeResolvesCrossFileSymbols(t *testing.T) {
 	dir := t.TempDir()
-	base := "VERSION 0.1\nPROTOCOL Base/Entity:\n    PUBLIC raw: String\nPROTOCOL Base/Bla:\n    PUBLIC rec: Base/Entity\n"
-	model := "VERSION 0.1\nINCLUDE *\n\nCLASS Model IMPLEMENTS Base/Entity:\n    PUBLIC test: Base/Bla\n"
+	base := "VERSION 0.4\nPROTOCOL Base/Entity:\n    PUBLIC raw: String\nPROTOCOL Base/Bla:\n    PUBLIC rec: Base/Entity\n"
+	model := "VERSION 0.4\nINCLUDE *\n\nCLASS Model IMPLEMENTS Base/Entity:\n    PUBLIC test: Base/Bla\n"
 	if err := os.WriteFile(filepath.Join(dir, "base.bhaus"), []byte(base), 0o644); err != nil {
 		t.Fatal(err)
 	}

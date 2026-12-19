@@ -44,7 +44,8 @@ func (c *Converter) protocolMember(n *tree_sitter.Node) ast.ProtocolMember {
 // tokens during error recovery. These words are keywords, not member names.
 var keywordIdentifiers = map[string]bool{
 	keyword.Function:   true,
-	keyword.Func:       true,
+	keyword.Enum:       true,
+	keyword.Case:       true,
 	keyword.Override:   true,
 	keyword.Class:      true,
 	keyword.Struct:     true,

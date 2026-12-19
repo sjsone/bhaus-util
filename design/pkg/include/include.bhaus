@@ -1,4 +1,4 @@
-VERSION 0.1
+VERSION 0.4
 
 # It globs patterns relative to the document's own directory
 # The returned slice has no duplicates and keeps first-seen order

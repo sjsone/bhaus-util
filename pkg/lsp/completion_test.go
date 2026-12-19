@@ -289,11 +289,29 @@ func TestArrayCompletionPlacesCursorInsideBrackets(t *testing.T) {
 	}
 }
 
+func TestIterableCompletionPlacesCursorInsideBrackets(t *testing.T) {
+	item := builtInTypeCompletion("Iterable", true)
+	if item.InsertText == nil || *item.InsertText != "Iterable[$0]" {
+		t.Fatalf("Iterable insert text = %v, want Iterable[$0]", item.InsertText)
+	}
+	if item.InsertTextFormat == nil || *item.InsertTextFormat != protocol.InsertTextFormatSnippet {
+		t.Fatalf("Iterable insert text format = %v, want snippet", item.InsertTextFormat)
+	}
+
+	plain := builtInTypeCompletion("Iterable", false)
+	if plain.InsertText == nil || *plain.InsertText != "Iterable" {
+		t.Fatalf("plain Iterable insert text = %v, want Iterable", plain.InsertText)
+	}
+	if plain.InsertTextFormat != nil {
+		t.Fatalf("plain Iterable insert text format = %v, want nil", plain.InsertTextFormat)
+	}
+}
+
 func TestTopLevelCompletionAfterStructuralDeclaration(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/top-level-after-struct.bhaus")
 
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 
 PROTOCOL Graph/Source:
 

@@ -33,6 +33,12 @@ func walkFile(
 
 func walkDecl(d ast.Decl, uri, c4Parent string, onSymbol func(Symbol), onRef func(refSite)) {
 	switch d := d.(type) {
+	case *ast.EnumDecl:
+		full := d.Name.String()
+		onSymbol(Symbol{Kind: KindEnum, URI: uri, Name: d.Name.Simple(), FullName: full, Span: ast.SpanOf(d.Name), Decl: d})
+		for _, c := range d.Cases {
+			onSymbol(Symbol{Kind: KindEnumCase, URI: uri, Name: c.Name.Name, FullName: full + "/" + c.Name.Name, Span: ast.SpanOf(c.Name), Decl: c})
+		}
 	case *ast.ClassDecl:
 		full := d.Name.String()
 		onSymbol(Symbol{
@@ -196,6 +202,8 @@ func walkTypeRef(tr ast.TypeRef, uri string, onRef func(refSite)) {
 	case *ast.NamedType:
 		onRef(refSite{tr, RefType, uri})
 	case *ast.ArrayType:
+		walkTypeRef(tr.Elem, uri, onRef)
+	case *ast.IterableType:
 		walkTypeRef(tr.Elem, uri, onRef)
 	case *ast.OptionalType:
 		walkTypeRef(tr.Inner, uri, onRef)

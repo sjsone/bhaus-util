@@ -27,19 +27,15 @@ var goTypes = scaffold.TypeMap{
 	Simple: map[string]string{
 		"String":          "string",
 		"Integer":         "int",
-		"Int":             "int",
 		"Float":           "float64",
 		"Boolean":         "bool",
-		"Bool":            "bool",
 		"Character":       "rune",
-		"Char":            "rune",
 		"UnsignedInteger": "uint",
-		"UInt":            "uint",
 		"UnsignedFloat":   "float64",
-		"UFloat":          "float64",
 		"Unknown":         "any",
 	},
 	Array:    "[]%s",
+	Iterable: "func(func(%s) bool)",
 	Optional: "*%s",
 	Union:    "any",
 	Named:    "%s",
@@ -62,6 +58,8 @@ func (s goScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, erro
 	for _, d := range decls {
 		var f *scaffold.GeneratedFile
 		switch decl := d.(type) {
+		case *ast.EnumDecl:
+			f = enumFile("go", decl)
 		case *ast.ClassDecl:
 			f = s.classFile(decl.Name, decl.Extends, scaffold.Members(decl.Members))
 		case *ast.StructDecl:

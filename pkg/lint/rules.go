@@ -8,6 +8,7 @@ import (
 
 	"github.com/sjsone/bhaus-util/pkg/analysis"
 	"github.com/sjsone/bhaus-util/pkg/ast"
+	"github.com/sjsone/bhaus-util/pkg/syntax"
 	"github.com/sjsone/bhaus-util/pkg/syntax/keyword"
 )
 
@@ -177,6 +178,11 @@ func ruleNaming(c *ctx) []Diagnostic {
 
 	for _, d := range c.file.Decls {
 		switch d := d.(type) {
+		case *ast.EnumDecl:
+			upper(d.Name.Simple(), ast.SpanOf(d.Name), "enum")
+			for _, c := range d.Cases {
+				lower(c.Name.Name, ast.SpanOf(c.Name), "enum case")
+			}
 		case *ast.ClassDecl:
 			upper(d.Name.Simple(), ast.SpanOf(d.Name), "class")
 			for _, m := range d.Members {
@@ -295,15 +301,15 @@ func ruleIntentCount(c *ctx) []Diagnostic {
 // ruleStructure checks document-level shape: a VERSION declaration must be
 // present and must be the first declaration. Warnings only.
 func ruleStructure(c *ctx) []Diagnostic {
-	versionIdx := -1
-	for i, d := range c.file.Decls {
-		if _, ok := d.(*ast.VersionDecl); ok {
-			versionIdx = i
+	versionIndex := -1
+	for i, declaration := range c.file.Decls {
+		if _, ok := declaration.(*ast.VersionDecl); ok {
+			versionIndex = i
 			break
 		}
 	}
 
-	if versionIdx == -1 {
+	if versionIndex == -1 {
 		span := ast.Span{}
 		if len(c.file.Decls) > 0 {
 			span = ast.SpanOf(c.file.Decls[0])
@@ -313,11 +319,34 @@ func ruleStructure(c *ctx) []Diagnostic {
 			Message: "missing " + keyword.Version + " declaration",
 		}}
 	}
-	if versionIdx != 0 {
-		return []Diagnostic{{
-			URI: c.uri, Span: ast.SpanOf(c.file.Decls[versionIdx]), Severity: Warning, Rule: "structure",
+	var out []Diagnostic
+	if versionIndex != 0 {
+		out = append(out, Diagnostic{
+			URI: c.uri, Span: ast.SpanOf(c.file.Decls[versionIndex]), Severity: Warning, Rule: "structure",
 			Message: keyword.Version + " should be the first declaration",
-		}}
+		})
 	}
-	return nil
+	version := c.file.Decls[versionIndex].(*ast.VersionDecl)
+	if version.Version != syntax.CurrentVersion {
+		out = append(out, Diagnostic{URI: c.uri, Span: version.Span(), Severity: Error, Rule: "version", Message: fmt.Sprintf("unsupported language version %s; expected %s", version.Version, syntax.CurrentVersion)})
+	}
+	return out
+}
+
+func ruleInvalidTypeTarget(c *ctx) []Diagnostic {
+	var out []Diagnostic
+	for _, reference := range c.refs {
+		if reference.URI != c.uri || reference.Kind != analysis.RefType || reference.Sym == nil {
+			continue
+		}
+		switch reference.Sym.Kind {
+		case analysis.KindClass, analysis.KindStruct, analysis.KindProtocol, analysis.KindExtern, analysis.KindEnum:
+			continue
+		}
+		out = append(out, Diagnostic{
+			URI: c.uri, Span: reference.Span, Severity: Error, Rule: "invalid-type-target",
+			Message: fmt.Sprintf("%q resolves to a %s, which cannot be used as a type", reference.Sym.FullName, reference.Sym.Kind),
+		})
+	}
+	return out
 }

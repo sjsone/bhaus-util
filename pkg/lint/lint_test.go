@@ -39,7 +39,7 @@ func firstOfRule(diags []Diagnostic, rule string) (Diagnostic, bool) {
 }
 
 func TestCleanFileHasNoDiagnostics(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT Domain/User:\n" +
 		"    PUBLIC id: Integer\n" +
 		"    PUBLIC name: String\n"
@@ -50,11 +50,11 @@ func TestCleanFileHasNoDiagnostics(t *testing.T) {
 }
 
 func TestBuiltinTypesNeverUnresolved(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT S:\n" +
 		"    PUBLIC a: String\n" +
 		"    PUBLIC b: Array[Integer]\n" +
-		"    PUBLIC c: ?Bool\n" +
+		"    PUBLIC c: ?Boolean\n" +
 		"    PUBLIC d: Unknown\n"
 	if r := rulesOf(checkSrc(t, src))["unresolved-ref"]; r != 0 {
 		t.Fatalf("built-in types produced %d unresolved-ref diagnostics", r)
@@ -62,7 +62,7 @@ func TestBuiltinTypesNeverUnresolved(t *testing.T) {
 }
 
 func TestUnresolvedReference(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT S:\n" +
 		"    PUBLIC x: Missing/Type\n"
 	d, ok := firstOfRule(checkSrc(t, src), "unresolved-ref")
@@ -78,7 +78,7 @@ func TestUnresolvedReference(t *testing.T) {
 }
 
 func TestResolvedReferenceAcrossDecls(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT Account:\n" +
 		"    PUBLIC balance: Integer\n" +
 		"STRUCT User:\n" +
@@ -89,7 +89,7 @@ func TestResolvedReferenceAcrossDecls(t *testing.T) {
 }
 
 func TestDuplicateDeclaration(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT Domain/User:\n" +
 		"    PUBLIC id: Integer\n" +
 		"STRUCT Domain/User:\n" +
@@ -105,7 +105,7 @@ func TestDuplicateDeclaration(t *testing.T) {
 }
 
 func TestNamingConventions(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT user:\n" + // should be uppercase
 		"    PUBLIC id: Integer\n" +
 		"FUNCTION Compute():\n" // should be lowercase
@@ -121,7 +121,7 @@ func TestNamingConventions(t *testing.T) {
 }
 
 func TestNamingIgnoresUnderscoreLeadingNames(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT _Internal:\n" +
 		"    PUBLIC id: Integer\n"
 	if got := rulesOf(checkSrc(t, src))["naming"]; got != 0 {
@@ -130,7 +130,7 @@ func TestNamingIgnoresUnderscoreLeadingNames(t *testing.T) {
 }
 
 func TestUnknownTypeWarns(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT S:\n" +
 		"    PUBLIC a: Unknown\n" +
 		"    PUBLIC b: Array[Unknown]\n" +
@@ -171,7 +171,7 @@ func TestFunctionalIntentCount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src := "VERSION 0.1\nFUNCTION work()\n" + intentLines(tt.count)
+			src := "VERSION 0.4\nFUNCTION work()\n" + intentLines(tt.count)
 			diags := checkSrc(t, src)
 			if got := rulesOf(diags)["intent-count"]; got > 1 {
 				t.Fatalf("intent-count count = %d, want at most 1", got)
@@ -200,7 +200,7 @@ func TestFunctionalIntentCount(t *testing.T) {
 }
 
 func TestFunctionalIntentCountChecksMethods(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT S:\n" +
 		"    PUBLIC work()\n" +
 		"        > do step one\n" +
@@ -216,7 +216,7 @@ func TestFunctionalIntentCountChecksMethods(t *testing.T) {
 }
 
 func TestSyntaxError(t *testing.T) {
-	src := "VERSION 0.1\nCLASS @@@ bad!!!\n"
+	src := "VERSION 0.4\nCLASS @@@ bad!!!\n"
 	d, ok := firstOfRule(checkSrc(t, src), "syntax")
 	if !ok {
 		t.Fatal("expected a syntax diagnostic for malformed input")
@@ -235,7 +235,7 @@ func TestStructureMissingVersion(t *testing.T) {
 }
 
 func TestStructureVersionNotFirst(t *testing.T) {
-	src := "STRUCT S:\n    PUBLIC id: Integer\nVERSION 0.1\n"
+	src := "STRUCT S:\n    PUBLIC id: Integer\nVERSION 0.4\n"
 	d, ok := firstOfRule(checkSrc(t, src), "structure")
 	if !ok || !strings.Contains(d.Message, "first declaration") {
 		t.Fatalf("expected 'first declaration' warning, got %+v (ok=%v)", d, ok)
@@ -243,7 +243,7 @@ func TestStructureVersionNotFirst(t *testing.T) {
 }
 
 func TestDiagnosticsSortedByPosition(t *testing.T) {
-	src := "VERSION 0.1\n" +
+	src := "VERSION 0.4\n" +
 		"STRUCT S:\n" +
 		"    PUBLIC a: MissingA\n" +
 		"    PUBLIC b: MissingB\n"
@@ -268,5 +268,53 @@ func TestHasError(t *testing.T) {
 func TestCheckUnknownTargetReturnsNil(t *testing.T) {
 	if diags := Check(map[string]*ast.File{}, "file:///nope.bhaus"); diags != nil {
 		t.Fatalf("expected nil for unknown target, got %v", diags)
+	}
+}
+
+func TestIterableReferencesResolve(t *testing.T) {
+	for _, tc := range []struct {
+		source     string
+		unresolved bool
+	}{
+		{"VERSION 0.4\nEXTERN User\nFUNCTION consume(Iterable[Array[User]])\n", false},
+		{"VERSION 0.4\nFUNCTION consume(Iterable[Missing])\n", true},
+	} {
+		diagnostics := checkSrc(t, tc.source)
+		found := false
+		for _, d := range diagnostics {
+			if d.Rule == "unresolved-ref" {
+				found = true
+			}
+		}
+		if found != tc.unresolved {
+			t.Fatalf("unexpected reference resolution for %s: %+v", tc.source, diagnostics)
+		}
+	}
+}
+
+func TestEnumContracts(t *testing.T) {
+	for _, tc := range []struct {
+		name, source, rule string
+		present            bool
+	}{
+		{"enum type", "VERSION 0.4\nENUM Status: CASE pending CASE complete\nSTRUCT Order: PUBLIC status: ?Status\n", "unresolved-ref", false},
+		{"duplicate case", "VERSION 0.4\nENUM Status: CASE pending CASE pending\n", "duplicate-decl", true},
+		{"distinct owners", "VERSION 0.4\nENUM First: CASE pending\nENUM Second: CASE pending\n", "duplicate-decl", false},
+		{"case is not type", "VERSION 0.4\nENUM Status: CASE pending\nSTRUCT Order: PUBLIC value: Status/pending\n", "invalid-type-target", true},
+		{"case casing", "VERSION 0.4\nENUM Status: CASE Pending\n", "naming", true},
+		{"old version", "VERSION 0.1\nSTRUCT Order:\n", "version", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ds := checkSrc(t, tc.source)
+			found := false
+			for _, d := range ds {
+				if d.Rule == tc.rule {
+					found = true
+				}
+			}
+			if found != tc.present {
+				t.Fatalf("rule %s expected %v: %+v", tc.rule, tc.present, ds)
+			}
+		})
 	}
 }

@@ -90,6 +90,10 @@ func isDefinitionSite(ref Reference, sym Symbol) bool {
 		return false
 	}
 	switch d := sym.Decl.(type) {
+	case *ast.EnumDecl:
+		return ref.Site == d.Name
+	case *ast.EnumCase:
+		return ref.Site == d.Name
 	case *ast.ClassDecl:
 		return ref.Site == d.Name
 	case *ast.StructDecl:

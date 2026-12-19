@@ -35,6 +35,14 @@ type ArrayType struct {
 
 func (*ArrayType) typeRefNode() {}
 
+// IterableType is Iterable[ElementType], a traversable source of elements.
+type IterableType struct {
+	Base
+	Elem TypeRef
+}
+
+func (*IterableType) typeRefNode() {}
+
 // BitWidth is the numeric literal argument of a Bits<N> type, e.g. the 8 in Bits<8>.
 type BitWidth struct {
 	Base

@@ -46,7 +46,22 @@ type ProtocolDecl struct {
 
 func (*ProtocolDecl) declNode() {}
 
-// FunctionDecl is a top-level FUNCTION/FUNC declaration.
+// EnumDecl declares a closed set of named cases.
+type EnumDecl struct {
+	Base
+	Name  *QualifiedName
+	Cases []*EnumCase
+}
+
+func (*EnumDecl) declNode() {}
+
+// EnumCase is a payload-free named case owned by an enum.
+type EnumCase struct {
+	Base
+	Name *Ident
+}
+
+// FunctionDecl is a top-level FUNCTION declaration.
 //
 //	FUNCTION calculateTotal(Array[Integer]): Integer
 type FunctionDecl struct {
@@ -61,7 +76,7 @@ func (*FunctionDecl) declNode() {}
 
 // ── File-level declarations ──
 
-// VersionDecl is the VERSION directive: VERSION 0.1
+// VersionDecl is the VERSION directive: VERSION 0.4
 type VersionDecl struct {
 	Base
 	Version string

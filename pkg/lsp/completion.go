@@ -14,8 +14,8 @@ import (
 
 // topLevelKeywords are declarations that may begin at document scope.
 var topLevelKeywords = []string{
-	keyword.Version, keyword.Include, keyword.Extern, keyword.Function, keyword.Func,
-	keyword.Struct, keyword.Protocol, keyword.Class, keyword.System, keyword.Connection,
+	keyword.Version, keyword.Include, keyword.Extern, keyword.Function,
+	keyword.Enum, keyword.Struct, keyword.Protocol, keyword.Class, keyword.System, keyword.Connection,
 }
 
 // visibilityKeywords are the visibility modifiers valid in member declarations.
@@ -67,11 +67,8 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 		beforeWord = strings.TrimSpace(currentLine[:wordStartCol])
 	}
 
-	// A visibility modifier is followed by a new member name, which the user
-	// defines rather than selects from existing keywords, types, or symbols.
-	// Handle this from the raw line instead of the AST: while the member is
-	// incomplete, error recovery may not attach the line to its container yet.
-	if expectsMemberName(beforeWord) {
+	// A visibility modifier is followed by a new member name, which the user defines rather than selects from existing keywords, types or symbols. Handle this from the raw line instead of the AST: while the member is incomplete, error recovery may not attach the line to its container yet.
+	if beforeWord == keyword.Case || expectsMemberName(beforeWord) {
 		logger.Debugf("completion: member name position, suppressing")
 		return []protocol.CompletionItem{}, nil
 	}
@@ -105,7 +102,11 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 	if beforeWord == "" {
 		var items []protocol.CompletionItem
 		if insideContainer {
-			addKeywordCompletions(&items, word, wordLower, visibilityKeywords)
+			if containerType == "enum" {
+				addKeywordCompletions(&items, word, wordLower, []string{keyword.Case})
+			} else {
+				addKeywordCompletions(&items, word, wordLower, visibilityKeywords)
+			}
 			if containerType == "class" {
 				addKeywordCompletions(&items, word, wordLower, []string{keyword.Override})
 			}
@@ -165,7 +166,9 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 		symbols = h.Table.Search(word)
 	}
 	for _, sym := range symbols {
-		// Context-aware filtering: only show relevant symbol types.
+		if sym.Kind == analysis.KindEnumCase {
+			continue
+		}
 		if implementsContext && sym.Kind != analysis.KindProtocol {
 			continue
 		}
@@ -190,6 +193,10 @@ func (h *Handler) TextDocumentCompletion(context *glsp.Context, params *protocol
 				if !exists {
 					var kind protocol.CompletionItemKind
 					switch sym.Kind {
+					case analysis.KindEnum:
+						kind = protocol.CompletionItemKindEnum
+					case analysis.KindEnumCase:
+						kind = protocol.CompletionItemKindEnumMember
 					case analysis.KindClass:
 						kind = protocol.CompletionItemKindClass
 					case analysis.KindStruct:
@@ -221,8 +228,8 @@ func builtInTypeCompletion(name string, snippetSupport bool) protocol.Completion
 		Kind:       func() *protocol.CompletionItemKind { k := protocol.CompletionItemKindTypeParameter; return &k }(),
 		InsertText: &insertText,
 	}
-	if name == "Array" && snippetSupport {
-		insertText = "Array[$0]"
+	if (name == "Array" || name == "Iterable") && snippetSupport {
+		insertText = name + "[$0]"
 		format := protocol.InsertTextFormatSnippet
 		item.InsertTextFormat = &format
 	}
@@ -238,6 +245,8 @@ func builtInTypeCompletion(name string, snippetSupport bool) protocol.Completion
 func detectContainerFromPath(path []ast.Node, line uint32) (inside bool, containerType string, found bool) {
 	for _, p := range slices.Backward(path) {
 		switch d := p.(type) {
+		case *ast.EnumDecl:
+			return line > d.Pos().Line, "enum", true
 		case *ast.ClassDecl:
 			return line > d.Pos().Line, "class", true
 		case *ast.StructDecl:
@@ -260,10 +269,12 @@ func detectContainerInFile(file *ast.File, line uint32) (inside bool, containerT
 		if d.End().Line < line {
 			last = d
 		} else {
-			break // declarations are in source order
+			break
 		}
 	}
 	switch last.(type) {
+	case *ast.EnumDecl:
+		return true, "enum"
 	case *ast.ClassDecl:
 		return true, "class"
 	case *ast.StructDecl:

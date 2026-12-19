@@ -122,7 +122,7 @@ func describeNode(n *tree_sitter.Node, text string) string {
 		return fmt.Sprintf("identifier %q", text)
 	case "visibility":
 		return fmt.Sprintf("visibility keyword %q", text)
-	case "type", "simple_type", "contextual_name", "array_type", "union_type", "optional_type":
+	case "type", "simple_type", "contextual_name", "array_type", "iterable_type", "union_type", "optional_type":
 		return fmt.Sprintf("type %q", text)
 	case "comment":
 		return "comment"
@@ -159,6 +159,8 @@ func describeContext(parent *tree_sitter.Node) string {
 		return " at the top level"
 	case "protocol_member", "struct_member", "class_member":
 		return " in a member declaration"
+	case "enum_declaration", "enum_case":
+		return " in an enum declaration"
 	case "class_declaration":
 		return " in a " + keyword.Class + " declaration"
 	case "struct_declaration":
@@ -173,7 +175,7 @@ func describeContext(parent *tree_sitter.Node) string {
 		return " in a " + keyword.Connection
 	case "parameter":
 		return " in a parameter"
-	case "type", "array_type", "union_type", "optional_type":
+	case "type", "array_type", "iterable_type", "union_type", "optional_type":
 		return " in a type"
 	default:
 		return ""

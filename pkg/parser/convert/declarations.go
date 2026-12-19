@@ -11,7 +11,7 @@ import (
 
 // ── File-level declarations ──────────────────────────────────────────────────
 
-// versionDecl converts "VERSION 0.1".
+// versionDecl converts "VERSION 0.4".
 func (c *Converter) versionDecl(n *tree_sitter.Node) *ast.VersionDecl {
 	v := findChildByKind(n, "version")
 	if v == nil {
@@ -159,7 +159,7 @@ func (c *Converter) protocolDecl(n *tree_sitter.Node) *ast.ProtocolDecl {
 	return d
 }
 
-// functionDecl converts a top-level FUNCTION/FUNC declaration.
+// functionDecl converts a top-level FUNCTION declaration.
 func (c *Converter) functionDecl(n *tree_sitter.Node) *ast.FunctionDecl {
 	name := findChildByKind(n, "contextual_name")
 	if name == nil {
@@ -182,5 +182,16 @@ func (c *Converter) functionDecl(n *tree_sitter.Node) *ast.FunctionDecl {
 		}
 	}
 	d.Intents = c.intents(n)
+	return d
+}
+
+func (c *Converter) enumDecl(n *tree_sitter.Node) *ast.EnumDecl {
+	d := &ast.EnumDecl{Base: c.spanOf(n), Name: c.qualifiedName(findChildByKind(n, "contextual_name"))}
+	for i := uint(0); i < n.ChildCount(); i++ {
+		child := n.Child(i)
+		if child.Kind() == "enum_case" {
+			d.Cases = append(d.Cases, &ast.EnumCase{Base: c.spanOf(child), Name: c.ident(findChildByKind(child, "identifier"))})
+		}
+	}
 	return d
 }

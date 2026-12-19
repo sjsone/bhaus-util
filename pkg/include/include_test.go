@@ -14,7 +14,7 @@ func TestPatterns(t *testing.T) {
 		content string
 		want    []string
 	}{
-		{"none", "VERSION 0.1\nSTRUCT X:\n", nil},
+		{"none", "VERSION 0.4\nSTRUCT X:\n", nil},
 		{"literal", "INCLUDE types.bhaus\n", []string{"types.bhaus"}},
 		{"wildcard gets suffix", "INCLUDE types/*\n", []string{"types/*.bhaus"}},
 		{"wildcard keeps suffix", "INCLUDE types/*.bhaus\n", []string{"types/*.bhaus"}},
@@ -35,7 +35,7 @@ func TestPatterns(t *testing.T) {
 func TestMatchGlobsRelativeToFileDir(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"a.bhaus", "b.bhaus", "notes.txt"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("VERSION 0.1\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("VERSION 0.4\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,7 +52,7 @@ func TestMatchGlobsRelativeToFileDir(t *testing.T) {
 
 func TestMatchDedupesAcrossPatterns(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.bhaus"), []byte("VERSION 0.1\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.bhaus"), []byte("VERSION 0.4\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	uri := "file://" + filepath.Join(dir, "root.bhaus")
@@ -64,7 +64,7 @@ func TestMatchDedupesAcrossPatterns(t *testing.T) {
 }
 
 func TestMatchNoIncludes(t *testing.T) {
-	if got := Match("file:///x.bhaus", "VERSION 0.1\n"); got != nil {
+	if got := Match("file:///x.bhaus", "VERSION 0.4\n"); got != nil {
 		t.Fatalf("Match() = %v, want nil", got)
 	}
 }

@@ -113,7 +113,7 @@ func TestHoverBuiltinType(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/builtin.bhaus")
 
-	content := "String Int Boolean"
+	content := "String Integer Boolean"
 	handler.Documents[string(uri)] = content
 
 	tests := []struct {
@@ -123,8 +123,8 @@ func TestHoverBuiltinType(t *testing.T) {
 		expect    string
 	}{
 		{"String type", 0, 2, "**type** String"},
-		{"Int type", 0, 9, "**type** Int"},
-		{"Boolean type", 0, 13, "**type** Boolean"},
+		{"Integer type", 0, 9, "**type** Integer"},
+		{"Boolean type", 0, 18, "**type** Boolean"},
 	}
 
 	for _, tt := range tests {
@@ -416,7 +416,7 @@ func TestHoverShowsTypeMembers(t *testing.T) {
 	entityURI := protocol.DocumentUri("file:///test/entity.bhaus")
 	modelURI := protocol.DocumentUri("file:///test/model.bhaus")
 
-	entityContent := `VERSION 0.1
+	entityContent := `VERSION 0.4
 
 STRUCT UUID:
 
@@ -567,7 +567,7 @@ func TestHoverMethodWithIntents(t *testing.T) {
 func TestHoverVersion(t *testing.T) {
 	handler := NewHandler()
 	uri := protocol.DocumentUri("file:///test/version.bhaus")
-	content := "VERSION 0.1\nSTRUCT S:\n    PUBLIC id: Integer\n"
+	content := "VERSION 0.4\nSTRUCT S:\n    PUBLIC id: Integer\n"
 	handler.Documents[string(uri)] = content
 	file, err := handler.Cache.Parse(string(uri), content)
 	if err != nil {
@@ -593,7 +593,7 @@ func TestHoverVersion(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected MarkupContent, got %T", hov.Contents)
 	}
-	if !strings.Contains(markup.Value, "VERSION 0.1") {
-		t.Errorf("expected hover to contain VERSION 0.1, got %q", markup.Value)
+	if !strings.Contains(markup.Value, "VERSION 0.4") {
+		t.Errorf("expected hover to contain VERSION 0.4, got %q", markup.Value)
 	}
 }

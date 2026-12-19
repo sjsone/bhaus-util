@@ -1,4 +1,4 @@
-VERSION 0.1
+VERSION 0.4
 INCLUDE ../ast/ast.bhaus
 
 # Go type io.Writer is defined outside this design.
@@ -37,6 +37,7 @@ STRUCT Scaffold/GeneratedFile:
 CLASS Scaffold/TypeMap:
     PUBLIC simple: Array[Scaffold/TypeMapSimpleMapEntry]
     PUBLIC array: String
+    PUBLIC iterable: String
     PUBLIC optional: String
     PUBLIC union: String
     PUBLIC named: String
@@ -141,3 +142,7 @@ FUNCTION Scaffold/available(): Array[String]
 # An empty name returns decls unchanged
 FUNCTION Scaffold/filterByName(decls: Array[Ast/Decl], name: String): Array[Ast/Decl]
     > return the declarations whose declared name match name exactly
+
+STRUCT Scaffold/EnumView:
+    PUBLIC name: String
+    PUBLIC cases: Array[String]

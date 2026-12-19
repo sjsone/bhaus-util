@@ -66,7 +66,7 @@ PROTOCOL ValidProtocol:
 }
 
 func TestParseFileC4Model(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 SYSTEM MailSystem "Mail System":
     CONTAINER MDA:
     CONTAINER MTA "Mail Transfer Agent":
@@ -114,7 +114,7 @@ CONNECTION MailSystem.MTA -> MailSystem.MDA
 }
 
 func TestParseFileContextualNames(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 CLASS Controller/AbstractIntertiaController EXTENDS ActionController:
     OVERRIDE PUBLIC renderView()
 PROTOCOL Domain/AssetVersion/StrategyProtocol:
@@ -182,10 +182,10 @@ STRUCT Domain/Render/Context:
 }
 
 func TestParseFileFunctions(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 FUNCTION helloWorld()
-FUNCTION calculateSum(a: Int, b: Int): Integer
-FUNC greet(name: String): String
+FUNCTION calculateSum(a: Integer, b: Integer): Integer
+FUNCTION greet(name: String): String
 `
 	file, err := Parse("test.bhaus", content)
 	if err != nil {
@@ -208,7 +208,7 @@ FUNC greet(name: String): String
 // containers out of the system. Then their qualified names, such as
 // MailSystem.MTA, never resolved.
 func TestParseC4NestingWithComments(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 SYSTEM MailSystem "Backend":
     # first container
     CONTAINER MDA:
@@ -256,7 +256,7 @@ SYSTEM MailSystem "Backend":
 }
 
 func TestParseFileConnectionShorthand(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 SYSTEM Webmail:
     CONNECTION => MailSystem.MTA
     CONTAINER Backend:
@@ -308,7 +308,7 @@ STRUCT MissingColon
 }
 
 func TestParseFilePropertyMember(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 STRUCT Domain/Entity/User:
     PUBLIC id: Integer
     PRIVATE name: String
@@ -345,7 +345,7 @@ STRUCT Domain/Entity/User:
 }
 
 func TestParseFileIncludeDirectives(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 INCLUDE *.bhaus
 INCLUDE base.bhaus
 `
@@ -368,11 +368,11 @@ INCLUDE base.bhaus
 }
 
 func TestParseFileNestedTypes(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 STRUCT Test:
     PUBLIC items: Array[String]
     PUBLIC maybe: ?Integer
-    PUBLIC result: String|Int
+    PUBLIC result: String|Integer
 `
 	file, err := Parse("test.bhaus", content)
 	if err != nil {
@@ -463,7 +463,7 @@ func TestReparseAfterEditKeepsPositions(t *testing.T) {
 }
 
 func TestParseFileComments(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 # top-level comment
 STRUCT User:
     # nested member comment
@@ -510,7 +510,7 @@ SYSTEM S:
 }
 
 func TestParseFileExtern(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 EXTERN Domain/ExternalType
 `
 	file, err := Parse("test.bhaus", content)
@@ -528,7 +528,7 @@ EXTERN Domain/ExternalType
 }
 
 func TestParseFunctionalIntents(t *testing.T) {
-	content := `VERSION 0.1
+	content := `VERSION 0.4
 
 PROTOCOL Base/Bla:
     PUBLIC rec: Base/Entity

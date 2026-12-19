@@ -60,7 +60,7 @@ public enum Status {
 	}
 	content := result.Files[0].Content
 	wants := []string{
-		"VERSION 0.1",
+		"VERSION 0.4",
 		"# Apple framework type UUID is defined outside this design.",
 		"EXTERN UUID",
 		"# Swift enum Status has cases: active, failed(message: String).",
@@ -175,6 +175,7 @@ func TestSwiftImporterPreservesDomainConformanceInheritanceAndOverride(t *testin
 }
 
 struct Draft: Persisting {
+    func transform<T>(_ value: T) -> T where T: Equatable { value }
     func save() -> Bool { true }
 }
 
@@ -202,6 +203,9 @@ final class Controller: BaseController {
 		if !strings.Contains(content, want) {
 			t.Errorf("output does not contain %q:\n%s", want, content)
 		}
+	}
+	if strings.Count(content, "PUBLIC transform(T): T") != 2 {
+		t.Errorf("protocol and implementation must both retain the generic signature:\n%s", content)
 	}
 	assertValidSwiftDesign(t, "types.bhaus", content)
 	assertValidSwiftResult(t, result)

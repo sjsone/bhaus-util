@@ -92,11 +92,11 @@ func withStdout(t *testing.T, f func()) {
 func TestHandleLintExitCodes(t *testing.T) {
 	dir := t.TempDir()
 	clean := filepath.Join(dir, "clean.bhaus")
-	if err := os.WriteFile(clean, []byte("VERSION 0.1\nSTRUCT S:\n    PUBLIC id: Integer\n"), 0o644); err != nil {
+	if err := os.WriteFile(clean, []byte("VERSION 0.4\nSTRUCT S:\n    PUBLIC id: Integer\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	broken := filepath.Join(dir, "broken.bhaus")
-	if err := os.WriteFile(broken, []byte("VERSION 0.1\nSTRUCT S:\n    PUBLIC id: Missing/Type\n"), 0o644); err != nil {
+	if err := os.WriteFile(broken, []byte("VERSION 0.4\nSTRUCT S:\n    PUBLIC id: Missing/Type\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

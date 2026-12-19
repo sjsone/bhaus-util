@@ -4,16 +4,9 @@ package lsp
 // Used by hover, completion and definition handlers to skip lookups
 // for types that have no user-defined definition.
 var BuiltInTypes = map[string]bool{
-	// Simple types
-	"String": true, "Int": true, "Integer": true, "Float": true, "Boolean": true, "Bool": true,
-	"Character": true, "Char": true,
-	// Prefixes
-	"UnsignedInteger": true, "UInt": true, "UnsignedFloat": true, "UFloat": true,
-	// Array
-	"Array": true,
-	// Bits<N>
-	"Bits": true,
-	// Special
+	"String": true, "Integer": true, "Float": true, "Boolean": true, "Character": true,
+	"UnsignedInteger": true, "UnsignedFloat": true,
+	"Array": true, "Iterable": true, "Bits": true,
 	"Unknown": true, "True": true, "False": true,
 }
 

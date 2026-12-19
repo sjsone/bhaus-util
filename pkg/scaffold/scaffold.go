@@ -92,6 +92,8 @@ func FilterByName(decls []ast.Decl, name string) []ast.Decl {
 // declName returns the declared name of a declaration or "" if it has none.
 func declName(d ast.Decl) string {
 	switch decl := d.(type) {
+	case *ast.EnumDecl:
+		return decl.Name.String()
 	case *ast.ClassDecl:
 		return decl.Name.String()
 	case *ast.StructDecl:

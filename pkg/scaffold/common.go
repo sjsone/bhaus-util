@@ -38,6 +38,8 @@ func NamedTypesIn(t ast.TypeRef) []*ast.QualifiedName {
 		return []*ast.QualifiedName{typ.Name}
 	case *ast.ArrayType:
 		return NamedTypesIn(typ.Elem)
+	case *ast.IterableType:
+		return NamedTypesIn(typ.Elem)
 	case *ast.OptionalType:
 		return NamedTypesIn(typ.Inner)
 	case *ast.UnionType:

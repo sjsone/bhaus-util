@@ -119,6 +119,8 @@ func (c *Converter) File(root *tree_sitter.Node) *ast.File {
 			decl = c.includeDecl(child)
 		case "extern":
 			decl = c.externDecl(child)
+		case "enum_declaration":
+			decl = c.enumDecl(child)
 		case "class_declaration":
 			decl = c.classDecl(child)
 		case "struct_declaration":

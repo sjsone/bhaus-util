@@ -17,10 +17,10 @@ func write(t *testing.T, path, content string) {
 func TestLoadResolvesIncludedTypes(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "types.bhaus"),
-		"VERSION 0.1\nSTRUCT Domain/Account:\n    PUBLIC balance: Integer\n")
+		"VERSION 0.4\nSTRUCT Domain/Account:\n    PUBLIC balance: Integer\n")
 	main := filepath.Join(dir, "main.bhaus")
 	write(t, main,
-		"VERSION 0.1\nINCLUDE types.bhaus\nSTRUCT Domain/User:\n    PUBLIC account: Domain/Account\n")
+		"VERSION 0.4\nINCLUDE types.bhaus\nSTRUCT Domain/User:\n    PUBLIC account: Domain/Account\n")
 
 	files, rootURI, err := Load(main)
 	if err != nil {
@@ -39,10 +39,10 @@ func TestLoadResolvesIncludedTypes(t *testing.T) {
 func TestLoadDetectsCrossFileDuplicate(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "types.bhaus"),
-		"VERSION 0.1\nSTRUCT Domain/User:\n    PUBLIC id: Integer\n")
+		"VERSION 0.4\nSTRUCT Domain/User:\n    PUBLIC id: Integer\n")
 	main := filepath.Join(dir, "main.bhaus")
 	write(t, main,
-		"VERSION 0.1\nINCLUDE types.bhaus\nSTRUCT Domain/User:\n    PUBLIC name: String\n")
+		"VERSION 0.4\nINCLUDE types.bhaus\nSTRUCT Domain/User:\n    PUBLIC name: String\n")
 
 	files, rootURI, err := Load(main)
 	if err != nil {

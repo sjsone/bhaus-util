@@ -23,19 +23,15 @@ var swiftTypes = scaffold.TypeMap{
 	Simple: map[string]string{
 		"String":          "String",
 		"Integer":         "Int",
-		"Int":             "Int",
 		"Float":           "Double",
 		"Boolean":         "Bool",
-		"Bool":            "Bool",
 		"Character":       "Character",
-		"Char":            "Character",
 		"UnsignedInteger": "UInt",
-		"UInt":            "UInt",
 		"UnsignedFloat":   "Double",
-		"UFloat":          "Double",
 		"Unknown":         "Any",
 	},
 	Array:    "[%s]",
+	Iterable: "(any Sequence<%s>)",
 	Optional: "%s?",
 	Union:    "Any", // Swift has enums but we can't auto-generate them from arbitrary unions
 	Named:    "%s",
@@ -58,6 +54,8 @@ func (s swiftScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, e
 	for _, d := range decls {
 		var f *scaffold.GeneratedFile
 		switch decl := d.(type) {
+		case *ast.EnumDecl:
+			f = enumFile("swift", decl)
 		case *ast.ClassDecl:
 			f = s.classFile(decl.Name, decl.Extends, decl.Implements, scaffold.Members(decl.Members))
 		case *ast.StructDecl:

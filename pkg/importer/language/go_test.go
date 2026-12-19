@@ -60,9 +60,10 @@ func NewestUsers(users []User) []User { return users }
 	}
 	content := result.Files[0].Content
 	wants := []string{
-		"VERSION 0.1",
-		"# Go enum Status has values: active, suspended.",
-		"EXTERN Model/Status",
+		"VERSION 0.4",
+		"ENUM Model/Status:",
+		"CASE active",
+		"CASE suspended",
 		"EXTERN Time/Time",
 		"CLASS Model/User:",
 		"# User stores account data.",

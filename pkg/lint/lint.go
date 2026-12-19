@@ -58,6 +58,7 @@ type ctx struct {
 var rules = []func(*ctx) []Diagnostic{
 	ruleSyntax,
 	ruleUnresolved,
+	ruleInvalidTypeTarget,
 	ruleDuplicate,
 	ruleNaming,
 	ruleStructure,

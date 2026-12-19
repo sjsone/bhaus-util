@@ -29,7 +29,7 @@ func buildDocumentSymbols(symbols []analysis.Symbol) []protocol.DocumentSymbol {
 	var result []protocol.DocumentSymbol
 
 	for _, sym := range symbols {
-		if sym.Kind == analysis.KindMethod || sym.Kind == analysis.KindProperty {
+		if sym.Kind == analysis.KindMethod || sym.Kind == analysis.KindProperty || sym.Kind == analysis.KindEnumCase {
 			continue // children only
 		}
 		ds := symbolToDocumentSymbol(sym, symbols)
@@ -84,6 +84,10 @@ func spanToRange(sp ast.Span) protocol.Range {
 
 func toLSPKind(k analysis.Kind) protocol.SymbolKind {
 	switch k {
+	case analysis.KindEnum:
+		return protocol.SymbolKindEnum
+	case analysis.KindEnumCase:
+		return protocol.SymbolKindEnumMember
 	case analysis.KindClass:
 		return protocol.SymbolKindClass
 	case analysis.KindStruct:

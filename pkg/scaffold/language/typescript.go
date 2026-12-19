@@ -23,19 +23,15 @@ var tsTypes = scaffold.TypeMap{
 	Simple: map[string]string{
 		"String":          "string",
 		"Integer":         "number",
-		"Int":             "number",
 		"Float":           "number",
 		"Boolean":         "boolean",
-		"Bool":            "boolean",
 		"Character":       "string",
-		"Char":            "string",
 		"UnsignedInteger": "number",
-		"UInt":            "number",
 		"UnsignedFloat":   "number",
-		"UFloat":          "number",
 		"Unknown":         "unknown",
 	},
-	Array:    "%s[]",
+	Array:    "Array<%s>",
+	Iterable: "Iterable<%s>",
 	Optional: "%s | null",
 	Union:    "%s | %s",
 	Named:    "%s",
@@ -47,6 +43,8 @@ func (s tsScaffolder) Scaffold(decls []ast.Decl) ([]scaffold.GeneratedFile, erro
 	for _, d := range decls {
 		var f *scaffold.GeneratedFile
 		switch decl := d.(type) {
+		case *ast.EnumDecl:
+			f = enumFile("typescript", decl)
 		case *ast.ClassDecl:
 			f = s.classFile(decl)
 		case *ast.StructDecl:

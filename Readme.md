@@ -3,7 +3,7 @@
 `bhaus-util` is the toolset for the BHaus modelling language.
 
 ```bhaus
-VERSION 0.1
+VERSION 0.4
 
 STRUCT Domain/Entity/User:
     PUBLIC id: Integer

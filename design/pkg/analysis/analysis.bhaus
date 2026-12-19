@@ -1,4 +1,4 @@
-VERSION 0.1
+VERSION 0.4
 INCLUDE ../ast/ast.bhaus
 
 # Analysis/BuildSymbolTableArgumentMapEntry represents entries of a Go map, which BHaus does not model directly.
@@ -16,7 +16,7 @@ EXTERN Analysis/HoverInfoResult
 # Analysis/HoverSymbolResult represents the multiple values returned by Go function HoverSymbol.
 EXTERN Analysis/HoverSymbolResult
 
-# Go enum Kind has values: class, struct, protocol, function, method, property, system, container, component, connection, extern, version.
+# Go enum Kind has values: class, struct, protocol, function, method, property, system, container, component, connection, extern, version, enum, enum case.
 EXTERN Analysis/Kind
 
 # Analysis/LookupC4Result represents the multiple values returned by Go function LookupC4.

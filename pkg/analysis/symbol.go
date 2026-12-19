@@ -20,10 +20,16 @@ const (
 	KindConnection
 	KindExtern
 	KindVersion
+	KindEnum
+	KindEnumCase
 )
 
 func (k Kind) String() string {
 	switch k {
+	case KindEnum:
+		return "enum"
+	case KindEnumCase:
+		return "enum case"
 	case KindClass:
 		return "class"
 	case KindStruct:

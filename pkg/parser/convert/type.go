@@ -31,6 +31,8 @@ func (c *Converter) typeRefInner(n *tree_sitter.Node) ast.TypeRef {
 		return &ast.NamedType{Base: c.spanOf(n), Name: c.qualifiedName(n)}
 	case "array_type":
 		return &ast.ArrayType{Base: c.spanOf(n), Elem: c.typeRef(findChildByKind(n, "type"))}
+	case "iterable_type":
+		return &ast.IterableType{Base: c.spanOf(n), Elem: c.typeRef(findChildByKind(n, "type"))}
 	case "bits_type":
 		return &ast.BitsType{Base: c.spanOf(n), Width: c.bitWidth(findChildByKind(n, "bit_width"))}
 	case "optional_type":

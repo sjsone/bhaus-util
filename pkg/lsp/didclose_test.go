@@ -34,8 +34,8 @@ func TestDidCloseReleasesDocument(t *testing.T) {
 	kept := "file:///kept.bhaus"
 	closed := "file:///closed.bhaus"
 
-	didOpen(t, h, kept, "VERSION 0.1\nSTRUCT Kept:\n    PUBLIC id: Integer\n")
-	didOpen(t, h, closed, "VERSION 0.1\nSTRUCT Closed:\n    PUBLIC id: Integer\n")
+	didOpen(t, h, kept, "VERSION 0.4\nSTRUCT Kept:\n    PUBLIC id: Integer\n")
+	didOpen(t, h, closed, "VERSION 0.4\nSTRUCT Closed:\n    PUBLIC id: Integer\n")
 
 	didClose(t, h, closed)
 
@@ -63,7 +63,7 @@ func TestDidCloseReleasesDocument(t *testing.T) {
 func TestDidCloseIsIdempotent(t *testing.T) {
 	h := NewHandler()
 	uri := "file:///m.bhaus"
-	didOpen(t, h, uri, "VERSION 0.1\nSTRUCT S:\n    PUBLIC id: Integer\n")
+	didOpen(t, h, uri, "VERSION 0.4\nSTRUCT S:\n    PUBLIC id: Integer\n")
 
 	didClose(t, h, uri)
 	didClose(t, h, uri)
@@ -76,8 +76,8 @@ func TestDidCloseIsIdempotent(t *testing.T) {
 // definition in model.bhaus. model.bhaus stays open.
 func TestDidCloseKeepsIncludeTargetResolvable(t *testing.T) {
 	dir := t.TempDir()
-	base := "VERSION 0.1\nPROTOCOL Base/Entity:\n    PUBLIC raw: String\n"
-	model := "VERSION 0.1\nINCLUDE *\n\nCLASS Model IMPLEMENTS Base/Entity:\n    PUBLIC id: Integer\n"
+	base := "VERSION 0.4\nPROTOCOL Base/Entity:\n    PUBLIC raw: String\n"
+	model := "VERSION 0.4\nINCLUDE *\n\nCLASS Model IMPLEMENTS Base/Entity:\n    PUBLIC id: Integer\n"
 
 	basePath := filepath.Join(dir, "base.bhaus")
 	modelPath := filepath.Join(dir, "model.bhaus")

@@ -1,4 +1,4 @@
-VERSION 0.1
+VERSION 0.4
 INCLUDE ../../ast/ast.bhaus
 
 # Convert/ConnectionShorthandHintResult represents the multiple values returned by Go function connectionShorthandHint.
@@ -65,7 +65,7 @@ CLASS Convert/Converter:
     # Recursion therefore stops at each one
     PRIVATE collectComments(n: ?TreeSitter/Node, out: ?Array[?Ast/Comment])
     PRIVATE versionDecl(n: ?TreeSitter/Node): ?Ast/VersionDecl
-        > convert "VERSION 0.1"
+        > convert "VERSION 0.4"
     PRIVATE includeDecl(n: ?TreeSitter/Node): ?Ast/IncludeDecl
         > convert "INCLUDE *.bhaus"
     PRIVATE externDecl(n: ?TreeSitter/Node): ?Ast/ExternDecl
@@ -87,7 +87,7 @@ CLASS Convert/Converter:
     PRIVATE protocolDecl(n: ?TreeSitter/Node): ?Ast/ProtocolDecl
         > convert a PROTOCOL declaration
     PRIVATE functionDecl(n: ?TreeSitter/Node): ?Ast/FunctionDecl
-        > convert a top-level FUNCTION/FUNC declaration
+        > convert a top-level FUNCTION declaration
     # tree-sitter reports parse state 0 for these nodes
     # The lookahead iterator therefore cannot narrow down an "expected" set
     # The structural context (the error's first child and its parent) gives the reliable signal instead

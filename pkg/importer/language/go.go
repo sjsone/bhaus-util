@@ -15,6 +15,7 @@ import (
 
 	"github.com/iancoleman/strcase"
 	"github.com/sjsone/bhaus-util/pkg/importer"
+	"github.com/sjsone/bhaus-util/pkg/syntax"
 )
 
 func init() { importer.Register(goImporter{}) }
@@ -136,7 +137,7 @@ func (goImporter) Import(sources []importer.SourceFile) (importer.Result, error)
 		pkg := packages[key]
 		content := renderGoPackage(pkg, packagePaths)
 		path := goOutputPath(pkg)
-		if strings.TrimSpace(content) == "VERSION 0.1" {
+		if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
 			result.Skipped = append(result.Skipped, importer.SkippedFile{
 				Path: path, Reason: fmt.Sprintf("package %s has no importable declarations", pkg.name),
 			})
@@ -209,6 +210,7 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
 	var protocols []goProtocol
 	var functions []goFunction
 	var aliases []goExtern
+	var importedEnums []string
 	enums := goEnumValues(pkg)
 
 	for _, source := range pkg.files {
@@ -234,7 +236,10 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
 					default:
 						comment := fmt.Sprintf("Go type %s has no direct BHaus representation.", spec.Name.Name)
 						if values := enums[spec.Name.Name]; len(values) > 0 {
-							comment = fmt.Sprintf("Go enum %s has values: %s.", spec.Name.Name, strings.Join(values, ", "))
+							var enum strings.Builder
+							renderImportedEnum(&enum, qualify(pkg.name, spec.Name.Name), values)
+							importedEnums = append(importedEnums, enum.String())
+							continue
 						}
 						aliases = append(aliases, goExtern{
 							name: qualify(pkg.name, spec.Name.Name), comment: comment,
@@ -276,7 +281,7 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
 	}
 
 	var b strings.Builder
-	b.WriteString("VERSION 0.1\n")
+	b.WriteString("VERSION " + syntax.CurrentVersion + "\n")
 	includes := make([]string, 0, len(pkg.includes))
 	for include := range pkg.includes {
 		includes = append(includes, include)
@@ -300,6 +305,9 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string) string {
 		fmt.Fprintf(&b, "\n# %s\nEXTERN %s\n", ext.comment, ext.name)
 	}
 
+	for _, enum := range importedEnums {
+		b.WriteString(enum)
+	}
 	for _, name := range structOrder {
 		st := structs[name]
 		kind := "STRUCT"

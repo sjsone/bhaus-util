@@ -99,6 +99,14 @@ func children(n Node) []Node {
 		}
 		return out
 
+	case *EnumDecl:
+		out := []Node{n.Name}
+		for _, c := range n.Cases {
+			out = append(out, c)
+		}
+		return out
+	case *EnumCase:
+		return []Node{n.Name}
 	case *ClassDecl:
 		out := []Node{n.Name}
 		if n.Extends != nil {
@@ -215,6 +223,9 @@ func children(n Node) []Node {
 		return []Node{n.Name}
 
 	case *ArrayType:
+		return []Node{n.Elem}
+
+	case *IterableType:
 		return []Node{n.Elem}
 
 	case *BitsType:
