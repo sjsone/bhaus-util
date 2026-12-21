@@ -27,7 +27,7 @@ jobs:
         working-directory: bhaus-util
     steps:
       - name: Checkout bhaus-util
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: bhaus-util
 
@@ -36,7 +36,7 @@ jobs:
           git config --global url."https://x-access-token:${{ secrets.BHAUS_TREE_SITTER_TOKEN || secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: "bhaus-util/go.mod"
 
