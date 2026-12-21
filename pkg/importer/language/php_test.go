@@ -86,6 +86,7 @@ final class User implements AccountHolder
 
     public function __construct(UserId $id, string $name) { $this->id = $id; $this->name = $name; }
 
+    /** Adds the given role when it is not already present. */
     public function addRole(string $role): void {
         if (in_array($role, $this->roles, true)) { return; }
         $this->roles[] = $role;
