@@ -144,9 +144,9 @@ func TestSwiftFunction(t *testing.T) {
 func TestSwiftTypes(t *testing.T) {
 	// Test various type mappings
 	tests := []struct {
-		name     string
+		name      string
 		bhausType ast.TypeRef
-		want     string
+		want      string
 	}{
 		{"String", &ast.SimpleType{Name: "String"}, "String"},
 		{"Integer", &ast.SimpleType{Name: "Integer"}, "Int"},
