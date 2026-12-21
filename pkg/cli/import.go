@@ -31,6 +31,11 @@ func handleImport(args []string) int {
 	fs := flag.NewFlagSet("import", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() { importUsage(os.Stderr) }
+	gitOptions := importGitOptions{}
+	fs.BoolVar(&gitOptions.staged, "git-staged", false, "import staged declarations from the Git index")
+	fs.IntVar(&gitOptions.last, "git-last", 0, "import net changes across the last N commits")
+	fs.StringVar(&gitOptions.from, "git-from", "", "base Git revision")
+	fs.StringVar(&gitOptions.to, "git-to", "", "ending Git revision (default HEAD)")
 	outDir := fs.String("out-dir", "", "write generated .bhaus files here; default: stream to stdout")
 	inferenceBaseURL := fs.String("inference-base-url", os.Getenv("BHAUS_INFERENCE_BASE_URL"), "OpenAI-compatible API base URL (env: BHAUS_INFERENCE_BASE_URL)")
 	inferenceModel := fs.String("inference-model", os.Getenv("BHAUS_INFERENCE_MODEL"), "model for PHP intent inference (env: BHAUS_INFERENCE_MODEL)")
@@ -38,6 +43,14 @@ func handleImport(args []string) int {
 	if err := fs.Parse(args[1:]); err != nil {
 		return 1
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if strings.HasPrefix(f.Name, "git-") {
+			gitOptions.requested = true
+		}
+		if f.Name == "git-last" {
+			gitOptions.lastSet = true
+		}
+	})
 	paths := fs.Args()
 	if len(paths) == 0 {
 		fmt.Fprintln(os.Stderr, "bhaus-util: import requires at least one source file or directory")
@@ -55,19 +68,24 @@ func handleImport(args []string) int {
 		fmt.Fprintf(os.Stderr, "bhaus-util: %v\n", err)
 		return 1
 	}
-	sources, err := collectImportSources(paths, imp.Extensions())
+	var sources, previous []importer.SourceFile
+	if gitOptions.enabled() {
+		previous, sources, err = collectGitImportSources(paths, imp.Extensions(), gitOptions)
+	} else {
+		sources, err = collectImportSources(paths, imp.Extensions())
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bhaus-util: collecting source files: %v\n", err)
 		return 1
 	}
-	if len(sources) == 0 {
+	if len(sources) == 0 && !gitOptions.enabled() {
 		fmt.Fprintf(os.Stderr, "bhaus-util: no %s source files found under the given paths\n", language)
 		return 1
 	}
 
 	var result importer.Result
+	options := importer.Options{}
 	if optionsImp, ok := imp.(importer.OptionsImporter); ok {
-		options := importer.Options{}
 		if strings.TrimSpace(*inferenceModel) != "" {
 			baseURL := strings.TrimSpace(*inferenceBaseURL)
 			if baseURL == "" {
@@ -77,13 +95,46 @@ func handleImport(args []string) int {
 				BaseURL: baseURL, APIKey: *inferenceAPIKey, Model: strings.TrimSpace(*inferenceModel),
 			}}
 		}
-		result, err = optionsImp.ImportWithOptions(sources, options)
+		initialOptions := options
+		if gitOptions.enabled() {
+			initialOptions.IntentResolver = nil
+		}
+		result, err = optionsImp.ImportWithOptions(sources, initialOptions)
 	} else {
 		result, err = imp.Import(sources)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bhaus-util: importing %s: %v\n", language, err)
 		return 1
+	}
+	if gitOptions.enabled() {
+		baseline, baselineErr := imp.Import(previous)
+		if baselineErr != nil {
+			fmt.Fprintf(os.Stderr, "bhaus-util: importing Git baseline: %v\n", baselineErr)
+			return 1
+		}
+		selection, selectionErr := changedImportDeclarations(baseline, result)
+		if selectionErr != nil {
+			fmt.Fprintf(os.Stderr, "bhaus-util: selecting declarations: %v\n", selectionErr)
+			return 1
+		}
+		if options.IntentResolver != nil && len(selection) > 0 {
+			options.DeclarationSelection = selection
+			result, err = imp.(importer.OptionsImporter).ImportWithOptions(sources, options)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "bhaus-util: importing selected declarations: %v\n", err)
+				return 1
+			}
+		}
+		result.Files, err = incrementalImport(baseline, result, *outDir, selection)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "bhaus-util: updating Git-selected designs: %v\n", err)
+			return 1
+		}
+		if len(result.Files) == 0 {
+			fmt.Fprintln(os.Stderr, "nothing to import")
+			return 0
+		}
 	}
 	for _, skipped := range result.Skipped {
 		fmt.Fprintf(os.Stderr, "skipped %s: %s\n", skipped.Path, skipped.Reason)
@@ -130,6 +181,14 @@ Arguments:
 Flags (MUST come before the source paths):
   --out-dir <dir>   Write design files under this directory, preserving the
                     source tree. Default: stream to stdout.
+  --git-staged     Select changed declarations from HEAD to the Git index.
+  --git-last <N>   Select net changes from HEAD~N to HEAD.
+  --git-from <rev> Select changes starting at this revision.
+  --git-to <rev>   End revision for --git-from (default: HEAD).
+                   Choose one of --git-staged, --git-last, or --git-from.
+                   Complete functions/classes are imported, with source context.
+                   Existing outputs preserve unrelated declarations. New output
+                   files include all declarations for local type resolution.
   --inference-model <name>       Enable PHP LLM intent inference (env: BHAUS_INFERENCE_MODEL).
   --inference-base-url <url>     OpenAI-compatible API base URL (env: BHAUS_INFERENCE_BASE_URL).
   --inference-api-key <key>      API key (env: BHAUS_INFERENCE_API_KEY).

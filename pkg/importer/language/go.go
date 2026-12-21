@@ -28,6 +28,7 @@ func (goImporter) Language() string     { return "go" }
 func (goImporter) Extensions() []string { return []string{".go"} }
 
 type parsedGoFile struct {
+	content string
 	path    string
 	file    *goast.File
 	imports map[string]string
@@ -116,7 +117,7 @@ func (goImporter) ImportWithOptions(sources []importer.SourceFile, options impor
 			}
 			packages[key] = pkg
 		}
-		pkg.files = append(pkg.files, parsedGoFile{path: source.Path, file: file, imports: goImports(file)})
+		pkg.files = append(pkg.files, parsedGoFile{content: source.Content, path: source.Path, file: file, imports: goImports(file)})
 	}
 
 	keys := make([]string, 0, len(packages))
@@ -136,10 +137,11 @@ func (goImporter) ImportWithOptions(sources []importer.SourceFile, options impor
 	}
 	sort.Strings(keys)
 
-	result := importer.Result{Files: make([]importer.GeneratedFile, 0, len(keys))}
+	result := importer.Result{Sources: make(map[string]map[string]string), Files: make([]importer.GeneratedFile, 0, len(keys))}
 	for _, key := range keys {
 		pkg := packages[key]
-		content := renderGoPackage(pkg, packagePaths, options.IntentResolver)
+		result.Sources[goOutputPath(pkg)] = goDeclarationSources(pkg)
+		content := renderGoPackage(pkg, packagePaths, options)
 		path := goOutputPath(pkg)
 		if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
 			result.Skipped = append(result.Skipped, importer.SkippedFile{
@@ -208,7 +210,7 @@ func collectDefinedTypes(pkg *goPackage) {
 	}
 }
 
-func renderGoPackage(pkg *goPackage, packagePaths map[string]string, intentResolver *importer.IntentResolver) string {
+func renderGoPackage(pkg *goPackage, packagePaths map[string]string, options importer.Options) string {
 	structs := make(map[string]*goStruct)
 	var structOrder []string
 	var protocols []goProtocol
@@ -257,7 +259,7 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string, intentResol
 				if !goast.IsExported(node.Name.Name) || isGoConstructor(node) {
 					continue
 				}
-				functions = append(functions, renderGoFunction(pkg, source.imports, packagePaths, source.file.Comments, node, intentResolver))
+				functions = append(functions, renderGoFunction(pkg, source.imports, packagePaths, source.file.Comments, node, options.ResolverFor(goOutputPath(pkg), packagePrefix(pkg.name)+"/"+memberName(node.Name.Name))))
 			}
 		}
 	}
@@ -269,7 +271,7 @@ func renderGoPackage(pkg *goPackage, packagePaths map[string]string, intentResol
 				continue
 			}
 			if st := structs[receiverName(fn.Recv)]; st != nil {
-				st.methods = append(st.methods, renderGoMethod(pkg, source.imports, packagePaths, source.file.Comments, fn, intentResolver))
+				st.methods = append(st.methods, renderGoMethod(pkg, source.imports, packagePaths, source.file.Comments, fn, options.ResolverFor(goOutputPath(pkg), qualify(pkg.name, st.name))))
 			}
 		}
 	}

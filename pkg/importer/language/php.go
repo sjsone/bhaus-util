@@ -45,6 +45,7 @@ type phpSource struct {
 }
 
 type phpDecl struct {
+	source                            string
 	kind, name, namespace, outputPath string
 	comments                          []string
 	extends                           string
@@ -62,6 +63,7 @@ type phpProperty struct {
 }
 
 type phpCallable struct {
+	source                     string
 	name, access, resultSource string
 	params                     []phpParameter
 	comments, intents          []string
@@ -108,7 +110,7 @@ func (phpImporter) ImportWithOptions(sources []importer.SourceFile, options impo
 			path: filepath.ToSlash(source.Path), outputPath: phpOutputPath(source.Path),
 			uses: make(map[string]string),
 		}
-		parser := phpParser{source: source.Content, tokens: tokens, file: file, intentResolver: options.IntentResolver}
+		parser := phpParser{source: source.Content, tokens: tokens, file: file, options: options}
 		parser.parseFile(0, len(tokens))
 		for _, decl := range file.decls {
 			decl.outputPath = file.outputPath
@@ -133,9 +135,10 @@ func (phpImporter) ImportWithOptions(sources []importer.SourceFile, options impo
 	}
 	assignPHPExternOwners(designs, world)
 
-	result := importer.Result{}
+	result := importer.Result{Sources: make(map[string]map[string]string)}
 	for _, design := range designs {
 		file := design.source
+		result.Sources[file.outputPath] = phpDeclarationSources(file)
 		content := renderPHPDesign(design, world)
 		if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
 			result.Skipped = append(result.Skipped, importer.SkippedFile{Path: file.outputPath, Reason: "PHP file has no importable declarations"})
@@ -569,10 +572,11 @@ func isPHPFrameworkBase(source string) bool {
 }
 
 type phpParser struct {
-	source         string
-	tokens         []phpToken
-	file           *phpSource
-	intentResolver *importer.IntentResolver
+	source  string
+	tokens  []phpToken
+	file    *phpSource
+	options importer.Options
+	owner   string
 }
 
 func (p *phpParser) parseFile(start, end int) {
@@ -666,6 +670,23 @@ func (p *phpParser) addUse(prefix string, item []phpToken) {
 }
 
 func (p *phpParser) parseDecl(at, end int, comments []string) (*phpDecl, int) {
+	previousOwner := p.owner
+	if at+1 < end {
+		p.owner = phpDesignName(p.file.namespace, p.tokens[at+1].text)
+	}
+	defer func() { p.owner = previousOwner }()
+	decl, next := p.parseDeclContent(at, end, comments)
+	if decl != nil {
+		var text strings.Builder
+		for _, token := range p.tokens[at:next] {
+			fmt.Fprintf(&text, "%d:%s\n", token.kind, token.text)
+		}
+		decl.source = fmt.Sprint(comments) + text.String()
+	}
+	return decl, next
+}
+
+func (p *phpParser) parseDeclContent(at, end int, comments []string) (*phpDecl, int) {
 	kind := strings.ToLower(p.tokens[at].text)
 	if at+1 >= end || p.tokens[at+1].kind != phpIdentifier {
 		return nil, at + 1
@@ -748,6 +769,17 @@ func (p *phpParser) parseMembers(decl *phpDecl, start, end int) {
 }
 
 func (p *phpParser) parseCallable(at, end int, comments []string, access string) (phpCallable, int) {
+	call, next := p.parseCallableContent(at, end, comments, access)
+	// Token offsets are excluded so unrelated insertions do not select this declaration.
+	var text strings.Builder
+	for _, token := range p.tokens[at:next] {
+		fmt.Fprintf(&text, "%d:%s\n", token.kind, token.text)
+	}
+	call.source = fmt.Sprint(comments) + text.String()
+	return call, next
+}
+
+func (p *phpParser) parseCallableContent(at, end int, comments []string, access string) (phpCallable, int) {
 	call := phpCallable{access: access}
 	i := at + 1
 	if i < end && tokenIs(p.tokens[i], "&") {
@@ -796,7 +828,19 @@ func (p *phpParser) parseCallable(at, end int, comments []string, access string)
 		next = bodyEnd + 1
 	}
 	call.comments = phpOrdinaryComments(comments)
-	call.intents = phpCallableIntents(call, comments, bodyComments, bodySource, p.intentResolver)
+	name := p.owner
+	if name == "" {
+		prefix := ""
+		if p.file.namespace != "" {
+			prefix = strings.TrimSuffix(phpDesignName(p.file.namespace, ""), "/Value") + "/"
+		}
+		name = prefix + memberName(call.name)
+	}
+	resolver := p.options.ResolverFor(p.file.outputPath, name)
+	if resolver == nil && p.owner != "" {
+		resolver = p.options.ResolverFor(p.file.outputPath, p.owner+"/"+memberName(call.name))
+	}
+	call.intents = phpCallableIntents(call, comments, bodyComments, bodySource, resolver)
 	return call, next
 }
 

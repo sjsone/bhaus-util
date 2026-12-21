@@ -112,6 +112,33 @@ Follow these steps in order.
 8. Verify with the linter. Run `bhaus-util lint` on every file you wrote. Fix
    what it reports. See _Verify_.
 
+## Update a design from Git changes
+
+Use the same source scope and output directory as the original import:
+
+```bash
+bhaus-util import go --git-staged --out-dir design ./pkg
+bhaus-util import php --git-last 3 --out-dir design ./src
+bhaus-util import swift --git-from main --git-to HEAD --out-dir design ./Sources
+```
+
+Choose one of `--git-staged`, `--git-last N`, or `--git-from REV` (with optional
+`--git-to REV`, default HEAD). Staged imports read index contents; revision
+imports read the ending commit. Last N means the net comparison `HEAD~N` to
+`HEAD`, and requires that history to exist locally.
+
+Changed functions are imported completely. Changes within a class select the
+whole class; Go methods select their receiver type and its scoped methods.
+Surrounding scoped source is read for type resolution, while optional inference
+runs only for selected declarations. Existing outputs preserve unrelated
+declarations, but replace refinements within selected declarations. New output
+files include all local declarations. Removed declarations are removed from
+existing designs; emptied files keep their version directive. Syntax errors in
+an affected existing design prevent writes. Stdout without `--out-dir` contains
+a partial design for review and reports removals on stderr.
+
+Review and lint affected designs using the same workflow as a full import.
+
 ## Mapping source concepts to BHaus
 
 | Source concept | BHaus form |

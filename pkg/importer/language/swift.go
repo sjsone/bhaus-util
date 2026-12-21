@@ -53,6 +53,7 @@ type swiftSource struct {
 }
 
 type swiftDecl struct {
+	source       string
 	kind         string
 	name         string
 	access       string
@@ -68,6 +69,7 @@ type swiftDecl struct {
 }
 
 type swiftExtension struct {
+	source      string
 	name        string
 	inherits    []string
 	properties  []swiftProperty
@@ -84,6 +86,7 @@ type swiftProperty struct {
 }
 
 type swiftCallable struct {
+	source       string
 	name         string
 	access       string
 	params       []swiftParameter
@@ -162,8 +165,9 @@ func (swiftImporter) Import(sources []importer.SourceFile) (importer.Result, err
 	}
 	assignSwiftExternOwners(designs, world)
 
-	result := importer.Result{Files: make([]importer.GeneratedFile, 0, len(designs))}
+	result := importer.Result{Sources: make(map[string]map[string]string), Files: make([]importer.GeneratedFile, 0, len(designs))}
 	for _, design := range designs {
+		result.Sources[design.source.outputPath] = swiftDeclarationSources(design, parsed, world)
 		design.content = renderSwiftDesign(design, world)
 		if strings.TrimSpace(design.content) == "VERSION "+syntax.CurrentVersion {
 			result.Skipped = append(result.Skipped, importer.SkippedFile{
@@ -792,16 +796,19 @@ func (p *swiftParser) parseFile() ([]*swiftDecl, []swiftCallable, []swiftExtensi
 		switch p.tokens[p.pos].text {
 		case "struct", "class", "actor", "protocol", "enum", "typealias":
 			if decl := p.parseTypeDecl(access, comments); decl != nil {
+				decl.source = swiftFingerprint(p.tokens[start:p.pos], comments)
 				decls = append(decls, decl)
 			}
 			comments = nil
 		case "extension":
 			if ext := p.parseExtension(access); ext != nil {
+				ext.source = swiftFingerprint(p.tokens[start:p.pos], nil)
 				extensions = append(extensions, *ext)
 			}
 			comments = nil
 		case "func":
 			if function, ok := p.parseCallable(access, isStatic, isOverride, comments); ok && access != "PRIVATE" {
+				function.source = swiftFingerprint(p.tokens[start:p.pos], comments)
 				functions = append(functions, function)
 			}
 			comments = nil

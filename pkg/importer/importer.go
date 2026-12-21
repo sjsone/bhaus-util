@@ -26,13 +26,23 @@ type SkippedFile struct {
 
 // Result contains both generated designs and packages deliberately skipped by the importer.
 type Result struct {
+	Sources map[string]map[string]string // output path → declaration name → complete source fingerprint
 	Files   []GeneratedFile
 	Skipped []SkippedFile
 }
 
 // Options configures optional importer behavior.
 type Options struct {
-	IntentResolver *IntentResolver
+	IntentResolver       *IntentResolver
+	DeclarationSelection map[string]map[string]bool // nil selects all declarations for inference
+}
+
+// ResolverFor limits inference to declarations selected by an incremental import.
+func (o Options) ResolverFor(path, name string) *IntentResolver {
+	if o.DeclarationSelection != nil && !o.DeclarationSelection[path][name] {
+		return nil
+	}
+	return o.IntentResolver
 }
 
 // OptionsImporter accepts per-call options without making configuration mutable on the shared importer registry.
