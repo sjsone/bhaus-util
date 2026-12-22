@@ -41,7 +41,19 @@ func Check(files map[string]*ast.File, targetURI string) []Diagnostic {
 
 // CheckFiles runs every rule for the selected targets, sharing one symbol table and reference set across the entire fileset. Diagnostics are sorted by URI, line and column. Repeated targets are checked once; unknown targets are skipped.
 func CheckFiles(files map[string]*ast.File, targetURIs []string) []Diagnostic {
-	results := rules.CheckFiles(files, targetURIs)
+	return convertDiagnostics(rules.CheckFiles(files, targetURIs))
+}
+
+// CheckLocal runs rules which are independent of INCLUDE targets and symbols in
+// other documents. It is suitable for validating streamed output before writing.
+func CheckLocal(file *ast.File) []Diagnostic { return convertDiagnostics(rules.CheckLocal(file)) }
+
+// CheckContextFiles runs the remaining rules after the whole fileset is present.
+func CheckContextFiles(files map[string]*ast.File, targets []string) []Diagnostic {
+	return convertDiagnostics(rules.CheckContextFiles(files, targets))
+}
+
+func convertDiagnostics(results []rules.Diagnostic) []Diagnostic {
 	if results == nil {
 		return nil
 	}

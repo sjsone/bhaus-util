@@ -1,11 +1,13 @@
 package language
 
 import (
+	"context"
 	"fmt"
 	goast "go/ast"
 	"go/format"
 	"go/parser"
 	"go/token"
+	"iter"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -92,66 +94,91 @@ func (goImporter) Import(sources []importer.SourceFile) (importer.Result, error)
 }
 
 func (goImporter) ImportWithOptions(sources []importer.SourceFile, options importer.Options) (importer.Result, error) {
-	sorted := append([]importer.SourceFile(nil), sources...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
+	return importer.Collect((goImporter{}).Stream(context.Background(), sources, options))
+}
 
-	packages := make(map[string]*goPackage)
-	for _, source := range sorted {
-		if filepath.Ext(source.Path) != ".go" || strings.HasSuffix(source.Path, "_test.go") || isGeneratedGo(source.Content) {
-			continue
+func (goImporter) Stream(ctx context.Context, sources []importer.SourceFile, options importer.Options) iter.Seq2[importer.Event, error] {
+	return func(yield func(importer.Event, error) bool) {
+		options := options.WithContext(ctx)
+		if err := ctx.Err(); err != nil {
+			yield(importer.Event{}, err)
+			return
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), source.Path, source.Content, parser.ParseComments|parser.SkipObjectResolution)
-		if err != nil {
-			return importer.Result{}, fmt.Errorf("parsing %s: %w", source.Path, err)
-		}
-		dir := filepath.ToSlash(filepath.Dir(source.Path))
-		if dir == "" {
-			dir = "."
-		}
-		key := dir + "\x00" + file.Name.Name
-		pkg := packages[key]
-		if pkg == nil {
-			pkg = &goPackage{
-				dir: dir, name: file.Name.Name,
-				defined: make(map[string]bool), externs: make(map[string]string), includes: make(map[string]bool),
+		sorted := append([]importer.SourceFile(nil), sources...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
+
+		packages := make(map[string]*goPackage)
+		for _, source := range sorted {
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
 			}
-			packages[key] = pkg
+			if filepath.Ext(source.Path) != ".go" || strings.HasSuffix(source.Path, "_test.go") || isGeneratedGo(source.Content) {
+				continue
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), source.Path, source.Content, parser.ParseComments|parser.SkipObjectResolution)
+			if err != nil {
+				yield(importer.Event{}, fmt.Errorf("parsing %s: %w", source.Path, err))
+				return
+			}
+			dir := filepath.ToSlash(filepath.Dir(source.Path))
+			if dir == "" {
+				dir = "."
+			}
+			key := dir + "\x00" + file.Name.Name
+			pkg := packages[key]
+			if pkg == nil {
+				pkg = &goPackage{
+					dir: dir, name: file.Name.Name,
+					defined: make(map[string]bool), externs: make(map[string]string), includes: make(map[string]bool),
+				}
+				packages[key] = pkg
+			}
+			pkg.files = append(pkg.files, parsedGoFile{content: source.Content, path: source.Path, file: file, imports: goImports(file)})
 		}
-		pkg.files = append(pkg.files, parsedGoFile{content: source.Content, path: source.Path, file: file, imports: goImports(file)})
-	}
 
-	keys := make([]string, 0, len(packages))
-	packagePaths := make(map[string]string)
-	for key, pkg := range packages {
-		keys = append(keys, key)
-		path := strings.ToLower(pkg.name) + ".bhaus"
-		if pkg.dir != "." {
-			path = filepath.ToSlash(filepath.Join(pkg.dir, path))
+		keys := make([]string, 0, len(packages))
+		packagePaths := make(map[string]string)
+		for key, pkg := range packages {
+			keys = append(keys, key)
+			path := strings.ToLower(pkg.name) + ".bhaus"
+			if pkg.dir != "." {
+				path = filepath.ToSlash(filepath.Join(pkg.dir, path))
+			}
+			if _, exists := packagePaths[pkg.name]; exists {
+				packagePaths[pkg.name] = ""
+			} else {
+				packagePaths[pkg.name] = path
+			}
+			collectDefinedTypes(pkg)
 		}
-		if _, exists := packagePaths[pkg.name]; exists {
-			packagePaths[pkg.name] = ""
-		} else {
-			packagePaths[pkg.name] = path
-		}
-		collectDefinedTypes(pkg)
-	}
-	sort.Strings(keys)
+		sort.Strings(keys)
 
-	result := importer.Result{Sources: make(map[string]map[string]string), Files: make([]importer.GeneratedFile, 0, len(keys))}
-	for _, key := range keys {
-		pkg := packages[key]
-		result.Sources[goOutputPath(pkg)] = goDeclarationSources(pkg)
-		content := renderGoPackage(pkg, packagePaths, options)
-		path := goOutputPath(pkg)
-		if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
-			result.Skipped = append(result.Skipped, importer.SkippedFile{
-				Path: path, Reason: fmt.Sprintf("package %s has no importable declarations", pkg.name),
-			})
-			continue
+		for _, key := range keys {
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
+			}
+			pkg := packages[key]
+			path := goOutputPath(pkg)
+			content := renderGoPackage(pkg, packagePaths, options)
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
+			}
+			if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
+				if !yield(importer.Event{Skipped: &importer.SkippedFile{Path: path, Reason: fmt.Sprintf("package %s has no importable declarations", pkg.name)}}, nil) {
+					return
+				}
+				continue
+			}
+			file := importer.GeneratedFile{Path: path, Content: content, Sources: goDeclarationSources(pkg)}
+			if !yield(importer.Event{File: &file}, nil) {
+				return
+			}
 		}
-		result.Files = append(result.Files, importer.GeneratedFile{Path: path, Content: content})
+
 	}
-	return result, nil
 }
 
 func goOutputPath(pkg *goPackage) string {

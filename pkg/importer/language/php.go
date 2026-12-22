@@ -1,7 +1,9 @@
 package language
 
 import (
+	"context"
 	"fmt"
+	"iter"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -63,6 +65,7 @@ type phpProperty struct {
 }
 
 type phpCallable struct {
+	body                       string
 	source                     string
 	name, access, resultSource string
 	params                     []phpParameter
@@ -91,62 +94,91 @@ func (phpImporter) Import(sources []importer.SourceFile) (importer.Result, error
 }
 
 func (phpImporter) ImportWithOptions(sources []importer.SourceFile, options importer.Options) (importer.Result, error) {
-	sorted := append([]importer.SourceFile(nil), sources...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
+	return importer.Collect((phpImporter{}).Stream(context.Background(), sources, options))
+}
 
-	var parsed []*phpSource
-	for _, source := range sorted {
-		if strings.ToLower(filepath.Ext(source.Path)) != ".php" || isIgnoredPHPPath(source.Path) || isGeneratedPHP(source.Content) {
-			continue
+func (phpImporter) Stream(ctx context.Context, sources []importer.SourceFile, options importer.Options) iter.Seq2[importer.Event, error] {
+	return func(yield func(importer.Event, error) bool) {
+		options := options.WithContext(ctx)
+		if err := ctx.Err(); err != nil {
+			yield(importer.Event{}, err)
+			return
 		}
-		tokens, err := lexPHP(source.Content)
-		if err != nil {
-			return importer.Result{}, fmt.Errorf("parsing %s: %w", source.Path, err)
-		}
-		if err := validatePHPDelimiters(tokens); err != nil {
-			return importer.Result{}, fmt.Errorf("parsing %s: %w", source.Path, err)
-		}
-		file := &phpSource{
-			path: filepath.ToSlash(source.Path), outputPath: phpOutputPath(source.Path),
-			uses: make(map[string]string),
-		}
-		parser := phpParser{source: source.Content, tokens: tokens, file: file, options: options}
-		parser.parseFile(0, len(tokens))
-		for _, decl := range file.decls {
-			decl.outputPath = file.outputPath
-		}
-		parsed = append(parsed, file)
-	}
+		sorted := append([]importer.SourceFile(nil), sources...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 
-	world := &phpWorld{declared: make(map[string]*phpDecl), externOwner: make(map[string]string)}
-	for _, file := range parsed {
-		for _, decl := range file.decls {
-			world.declared[strings.ToLower(phpFQN(decl.namespace, decl.name))] = decl
+		var parsed []*phpSource
+		for _, source := range sorted {
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
+			}
+			if strings.ToLower(filepath.Ext(source.Path)) != ".php" || isIgnoredPHPPath(source.Path) || isGeneratedPHP(source.Content) {
+				continue
+			}
+			tokens, err := lexPHP(source.Content)
+			if err != nil {
+				yield(importer.Event{}, fmt.Errorf("parsing %s: %w", source.Path, err))
+				return
+			}
+			if err := validatePHPDelimiters(tokens); err != nil {
+				yield(importer.Event{}, fmt.Errorf("parsing %s: %w", source.Path, err))
+				return
+			}
+			file := &phpSource{
+				path: filepath.ToSlash(source.Path), outputPath: phpOutputPath(source.Path),
+				uses: make(map[string]string),
+			}
+			parser := phpParser{source: source.Content, tokens: tokens, file: file}
+			parser.parseFile(0, len(tokens))
+			for _, decl := range file.decls {
+				decl.outputPath = file.outputPath
+			}
+			parsed = append(parsed, file)
 		}
-	}
 
-	designs := make([]*phpDesign, 0, len(parsed))
-	for _, file := range parsed {
-		design := &phpDesign{
-			source: file, externs: make(map[string]string), usedExternal: make(map[string]string), includes: make(map[string]bool),
+		world := &phpWorld{declared: make(map[string]*phpDecl), externOwner: make(map[string]string)}
+		for _, file := range parsed {
+			for _, decl := range file.decls {
+				world.declared[strings.ToLower(phpFQN(decl.namespace, decl.name))] = decl
+			}
 		}
-		collectPHPDesignTypes(design, world)
-		designs = append(designs, design)
-	}
-	assignPHPExternOwners(designs, world)
 
-	result := importer.Result{Sources: make(map[string]map[string]string)}
-	for _, design := range designs {
-		file := design.source
-		result.Sources[file.outputPath] = phpDeclarationSources(file)
-		content := renderPHPDesign(design, world)
-		if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
-			result.Skipped = append(result.Skipped, importer.SkippedFile{Path: file.outputPath, Reason: "PHP file has no importable declarations"})
-			continue
+		designs := make([]*phpDesign, 0, len(parsed))
+		for _, file := range parsed {
+			design := &phpDesign{
+				source: file, externs: make(map[string]string), usedExternal: make(map[string]string), includes: make(map[string]bool),
+			}
+			collectPHPDesignTypes(design, world)
+			designs = append(designs, design)
 		}
-		result.Files = append(result.Files, importer.GeneratedFile{Path: file.outputPath, Content: content})
+		assignPHPExternOwners(designs, world)
+
+		for _, design := range designs {
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
+			}
+			file := design.source
+			inferPHPFile(file, options)
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
+			}
+			content := renderPHPDesign(design, world)
+			if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
+				if !yield(importer.Event{Skipped: &importer.SkippedFile{Path: file.outputPath, Reason: "PHP file has no importable declarations"}}, nil) {
+					return
+				}
+				continue
+			}
+			output := importer.GeneratedFile{Path: file.outputPath, Content: content, Sources: phpDeclarationSources(file)}
+			if !yield(importer.Event{File: &output}, nil) {
+				return
+			}
+		}
+
 	}
-	return result, nil
 }
 
 func isIgnoredPHPPath(path string) bool {
@@ -572,11 +604,9 @@ func isPHPFrameworkBase(source string) bool {
 }
 
 type phpParser struct {
-	source  string
-	tokens  []phpToken
-	file    *phpSource
-	options importer.Options
-	owner   string
+	source string
+	tokens []phpToken
+	file   *phpSource
 }
 
 func (p *phpParser) parseFile(start, end int) {
@@ -670,11 +700,6 @@ func (p *phpParser) addUse(prefix string, item []phpToken) {
 }
 
 func (p *phpParser) parseDecl(at, end int, comments []string) (*phpDecl, int) {
-	previousOwner := p.owner
-	if at+1 < end {
-		p.owner = phpDesignName(p.file.namespace, p.tokens[at+1].text)
-	}
-	defer func() { p.owner = previousOwner }()
 	decl, next := p.parseDeclContent(at, end, comments)
 	if decl != nil {
 		var text strings.Builder
@@ -828,19 +853,8 @@ func (p *phpParser) parseCallableContent(at, end int, comments []string, access 
 		next = bodyEnd + 1
 	}
 	call.comments = phpOrdinaryComments(comments)
-	name := p.owner
-	if name == "" {
-		prefix := ""
-		if p.file.namespace != "" {
-			prefix = strings.TrimSuffix(phpDesignName(p.file.namespace, ""), "/Value") + "/"
-		}
-		name = prefix + memberName(call.name)
-	}
-	resolver := p.options.ResolverFor(p.file.outputPath, name)
-	if resolver == nil && p.owner != "" {
-		resolver = p.options.ResolverFor(p.file.outputPath, p.owner+"/"+memberName(call.name))
-	}
-	call.intents = phpCallableIntents(call, comments, bodyComments, bodySource, resolver)
+	call.body = bodySource
+	call.intents = phpCallableIntents(call, comments, bodyComments, bodySource, nil)
 	return call, next
 }
 
@@ -1403,4 +1417,32 @@ func phpTokensText(tokens []phpToken) string {
 		b.WriteString(token.text)
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// Inference runs just before the owning output is yielded, after structural
+// indexing. A consumer can persist that output before the next file starts.
+func inferPHPFile(file *phpSource, options importer.Options) {
+	infer := func(call *phpCallable, owner string) {
+		resolver := options.ResolverFor(file.outputPath, owner)
+		if resolver == nil {
+			resolver = options.ResolverFor(file.outputPath, owner+"/"+memberName(call.name))
+		}
+		call.intents = append(call.intents, inferPHPIntents(*call, call.body, resolver)...)
+	}
+	for _, decl := range file.decls {
+		name := phpDesignName(decl.namespace, decl.name)
+		for i := range decl.methods {
+			infer(&decl.methods[i], name)
+		}
+		for i := range decl.staticFuncs {
+			infer(&decl.staticFuncs[i], name)
+		}
+	}
+	prefix := ""
+	if file.namespace != "" {
+		prefix = strings.TrimSuffix(phpDesignName(file.namespace, ""), "/Value") + "/"
+	}
+	for i := range file.functions {
+		infer(&file.functions[i], prefix+memberName(file.functions[i].name))
+	}
 }

@@ -498,3 +498,22 @@ func TestEnumContracts(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamingLintSeparatesLocalAndContextRules(t *testing.T) {
+	file, err := parser.Parse(testURI, "VERSION 0.4\nINCLUDE missing.bhaus\nFUNCTION accepts(flag: Boolean): Missing\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := rulesOf(CheckLocal(file))
+	if local["boolean-parameter"] != 1 || local["unmatched-include"] != 0 || local["unresolved-ref"] != 0 {
+		t.Fatal(local)
+	}
+	contextual := rulesOf(CheckContextFiles(map[string]*ast.File{testURI: file}, []string{testURI}))
+	if contextual["boolean-parameter"] != 0 || contextual["unmatched-include"] != 1 || contextual["unresolved-ref"] != 1 {
+		t.Fatal(contextual)
+	}
+	all := rulesOf(Check(map[string]*ast.File{testURI: file}, testURI))
+	if len(all) != 3 {
+		t.Fatal(all)
+	}
+}

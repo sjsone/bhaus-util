@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -83,75 +85,34 @@ func handleImport(args []string) int {
 		return 1
 	}
 
-	var result importer.Result
 	options := importer.Options{}
-	if optionsImp, ok := imp.(importer.OptionsImporter); ok {
-		if strings.TrimSpace(*inferenceModel) != "" {
-			baseURL := strings.TrimSpace(*inferenceBaseURL)
-			if baseURL == "" {
-				baseURL = "https://api.mistral.ai/openai/v1"
-			}
-			options.IntentResolver = &importer.IntentResolver{ClientConfiguration: inference.ClientConfiguration{
-				BaseURL: baseURL, APIKey: *inferenceAPIKey, Model: strings.TrimSpace(*inferenceModel),
-			}}
+	if strings.TrimSpace(*inferenceModel) != "" {
+		baseURL := strings.TrimSpace(*inferenceBaseURL)
+		if baseURL == "" {
+			baseURL = "https://api.mistral.ai/openai/v1"
 		}
-		initialOptions := options
-		if gitOptions.enabled() {
-			initialOptions.IntentResolver = nil
-		}
-		result, err = optionsImp.ImportWithOptions(sources, initialOptions)
-	} else {
-		result, err = imp.Import(sources)
+		options.IntentResolver = &importer.IntentResolver{ClientConfiguration: inference.ClientConfiguration{BaseURL: baseURL, APIKey: *inferenceAPIKey, Model: strings.TrimSpace(*inferenceModel)}}
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	events := imp.Stream(ctx, sources, options)
+	if gitOptions.enabled() {
+		events = streamGitImport(ctx, imp, previous, sources, options, *outDir)
+	}
+	summary, err := runImportOutput(ctx, events, *outDir, os.Stdout, os.Stderr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bhaus-util: importing %s: %v\n", language, err)
 		return 1
 	}
-	if gitOptions.enabled() {
-		baseline, baselineErr := imp.Import(previous)
-		if baselineErr != nil {
-			fmt.Fprintf(os.Stderr, "bhaus-util: importing Git baseline: %v\n", baselineErr)
-			return 1
-		}
-		selection, selectionErr := changedImportDeclarations(baseline, result)
-		if selectionErr != nil {
-			fmt.Fprintf(os.Stderr, "bhaus-util: selecting declarations: %v\n", selectionErr)
-			return 1
-		}
-		if options.IntentResolver != nil && len(selection) > 0 {
-			options.DeclarationSelection = selection
-			result, err = imp.(importer.OptionsImporter).ImportWithOptions(sources, options)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "bhaus-util: importing selected declarations: %v\n", err)
-				return 1
-			}
-		}
-		result.Files, err = incrementalImport(baseline, result, *outDir, selection)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "bhaus-util: updating Git-selected designs: %v\n", err)
-			return 1
-		}
-		if len(result.Files) == 0 {
+	if summary.Written == 0 {
+		if gitOptions.enabled() {
 			fmt.Fprintln(os.Stderr, "nothing to import")
 			return 0
 		}
-	}
-	for _, skipped := range result.Skipped {
-		fmt.Fprintf(os.Stderr, "skipped %s: %s\n", skipped.Path, skipped.Reason)
-	}
-	if len(result.Files) == 0 && len(result.Skipped) > 0 {
-		return 0
-	}
-	if len(result.Files) == 0 {
+		if summary.Skipped > 0 {
+			return 0
+		}
 		fmt.Fprintln(os.Stderr, "bhaus-util: import produced no design documents")
-		return 1
-	}
-	if *outDir == "" {
-		streamImportedFiles(os.Stdout, result.Files)
-		return 0
-	}
-	if err := writeImportedFiles(*outDir, result.Files); err != nil {
-		fmt.Fprintf(os.Stderr, "bhaus-util: writing files: %v\n", err)
 		return 1
 	}
 	return 0
@@ -307,28 +268,4 @@ func commonDirectory(paths []string) string {
 		}
 	}
 	return common
-}
-
-func writeImportedFiles(outDir string, files []importer.GeneratedFile) error {
-	for _, file := range files {
-		destination := filepath.Join(outDir, filepath.FromSlash(file.Path))
-		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(destination, []byte(file.Content), 0o644); err != nil {
-			return err
-		}
-		fmt.Fprintf(os.Stderr, "wrote %s\n", destination)
-	}
-	return nil
-}
-
-func streamImportedFiles(w io.Writer, files []importer.GeneratedFile) {
-	if len(files) == 1 {
-		io.WriteString(w, files[0].Content)
-		return
-	}
-	for _, file := range files {
-		fmt.Fprintf(w, "# ==== %s ====\n%s\n", file.Path, file.Content)
-	}
 }

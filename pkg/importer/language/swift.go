@@ -1,7 +1,9 @@
 package language
 
 import (
+	"context"
 	"fmt"
+	"iter"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -110,7 +112,6 @@ type swiftDesign struct {
 	externs      map[string]string
 	includes     map[string]bool
 	usedExternal map[string]string
-	content      string
 }
 
 type swiftWorld struct {
@@ -122,62 +123,84 @@ type swiftWorld struct {
 }
 
 func (swiftImporter) Import(sources []importer.SourceFile) (importer.Result, error) {
-	sorted := append([]importer.SourceFile(nil), sources...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
+	return importer.Collect((swiftImporter{}).Stream(context.Background(), sources, importer.Options{}))
+}
 
-	var parsed []*swiftSource
-	for _, source := range sorted {
-		if strings.ToLower(filepath.Ext(source.Path)) != ".swift" || isIgnoredSwiftPath(source.Path) || isGeneratedSwift(source.Content) {
-			continue
+func (swiftImporter) Stream(ctx context.Context, sources []importer.SourceFile, _ importer.Options) iter.Seq2[importer.Event, error] {
+	return func(yield func(importer.Event, error) bool) {
+		if err := ctx.Err(); err != nil {
+			yield(importer.Event{}, err)
+			return
 		}
-		tokens, err := lexSwift(source.Content)
-		if err != nil {
-			return importer.Result{}, fmt.Errorf("parsing %s: %w", source.Path, err)
-		}
-		if err := validateSwiftDelimiters(tokens); err != nil {
-			return importer.Result{}, fmt.Errorf("parsing %s: %w", source.Path, err)
-		}
-		file := &swiftSource{
-			path:       filepath.ToSlash(source.Path),
-			outputPath: swiftOutputPath(source.Path),
-			module:     swiftModule(source.Path),
-			tokens:     tokens,
-		}
-		parser := swiftParser{tokens: tokens}
-		file.decls, file.functions, file.extensions = parser.parseFile()
-		for _, decl := range file.decls {
-			decl.outputPath = file.outputPath
-			decl.module = file.module
-		}
-		parsed = append(parsed, file)
-	}
+		sorted := append([]importer.SourceFile(nil), sources...)
+		sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
 
-	world := buildSwiftWorld(parsed)
-	attachSwiftExtensions(parsed, world)
-	designs := make([]*swiftDesign, 0, len(parsed))
-	for _, source := range parsed {
-		design := &swiftDesign{
-			source: source, decls: source.decls, functions: source.functions,
-			externs: make(map[string]string), includes: make(map[string]bool), usedExternal: make(map[string]string),
+		var parsed []*swiftSource
+		for _, source := range sorted {
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
+			}
+			if strings.ToLower(filepath.Ext(source.Path)) != ".swift" || isIgnoredSwiftPath(source.Path) || isGeneratedSwift(source.Content) {
+				continue
+			}
+			tokens, err := lexSwift(source.Content)
+			if err != nil {
+				yield(importer.Event{}, fmt.Errorf("parsing %s: %w", source.Path, err))
+				return
+			}
+			if err := validateSwiftDelimiters(tokens); err != nil {
+				yield(importer.Event{}, fmt.Errorf("parsing %s: %w", source.Path, err))
+				return
+			}
+			file := &swiftSource{
+				path:       filepath.ToSlash(source.Path),
+				outputPath: swiftOutputPath(source.Path),
+				module:     swiftModule(source.Path),
+				tokens:     tokens,
+			}
+			parser := swiftParser{tokens: tokens}
+			file.decls, file.functions, file.extensions = parser.parseFile()
+			for _, decl := range file.decls {
+				decl.outputPath = file.outputPath
+				decl.module = file.module
+			}
+			parsed = append(parsed, file)
 		}
-		collectSwiftDesignTypes(design, world)
-		designs = append(designs, design)
-	}
-	assignSwiftExternOwners(designs, world)
 
-	result := importer.Result{Sources: make(map[string]map[string]string), Files: make([]importer.GeneratedFile, 0, len(designs))}
-	for _, design := range designs {
-		result.Sources[design.source.outputPath] = swiftDeclarationSources(design, parsed, world)
-		design.content = renderSwiftDesign(design, world)
-		if strings.TrimSpace(design.content) == "VERSION "+syntax.CurrentVersion {
-			result.Skipped = append(result.Skipped, importer.SkippedFile{
-				Path: design.source.outputPath, Reason: "Swift file has no importable declarations",
-			})
-			continue
+		world := buildSwiftWorld(parsed)
+		attachSwiftExtensions(parsed, world)
+		designs := make([]*swiftDesign, 0, len(parsed))
+		for _, source := range parsed {
+			design := &swiftDesign{
+				source: source, decls: source.decls, functions: source.functions,
+				externs: make(map[string]string), includes: make(map[string]bool), usedExternal: make(map[string]string),
+			}
+			collectSwiftDesignTypes(design, world)
+			designs = append(designs, design)
 		}
-		result.Files = append(result.Files, importer.GeneratedFile{Path: design.source.outputPath, Content: design.content})
+		assignSwiftExternOwners(designs, world)
+
+		for _, design := range designs {
+			if err := ctx.Err(); err != nil {
+				yield(importer.Event{}, err)
+				return
+			}
+			content := renderSwiftDesign(design, world)
+			path := design.source.outputPath
+			if strings.TrimSpace(content) == "VERSION "+syntax.CurrentVersion {
+				if !yield(importer.Event{Skipped: &importer.SkippedFile{Path: path, Reason: "Swift file has no importable declarations"}}, nil) {
+					return
+				}
+				continue
+			}
+			file := importer.GeneratedFile{Path: path, Content: content, Sources: swiftDeclarationSources(design, parsed, world)}
+			if !yield(importer.Event{File: &file}, nil) {
+				return
+			}
+		}
+
 	}
-	return result, nil
 }
 
 func isIgnoredSwiftPath(path string) bool {

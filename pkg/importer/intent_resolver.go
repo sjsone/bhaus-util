@@ -20,6 +20,7 @@ var DefaultPrompt string
 
 type IntentResolver struct {
 	ClientConfiguration inference.ClientConfiguration
+	Context             context.Context
 }
 
 func (ir *IntentResolver) Resolve(function *string) ([]string, error) {
@@ -44,7 +45,11 @@ func (ir *IntentResolver) Resolve(function *string) ([]string, error) {
 		},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx := ir.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	str, err := c.Complete(ctx, messages)

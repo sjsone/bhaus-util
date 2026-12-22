@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/sjsone/bhaus-util/pkg/ast"
@@ -118,157 +117,141 @@ func renderImportDesign(design importDesign) string {
 	return b.String()
 }
 
-// Incremental updates replace complete declarations. Unchanged declarations and
-// their user-written intents are carried over from the existing output verbatim.
-func incrementalImport(before, after importer.Result, outDir string, selection map[string]map[string]bool) ([]importer.GeneratedFile, error) {
-	oldFiles, newFiles := make(map[string]string), make(map[string]string)
-	paths := make(map[string]bool)
-	for _, file := range before.Files {
-		oldFiles[file.Path] = file.Content
-		paths[file.Path] = true
+// mergeImportedFile updates one output without retaining other generated text.
+// Unchanged declarations and their written intents retain their original bytes.
+func mergeImportedFile(before, after *importer.GeneratedFile, outDir string, changed map[string]bool) (*importer.GeneratedFile, error) {
+	if len(changed) == 0 {
+		return nil, nil
 	}
-	for _, file := range after.Files {
-		newFiles[file.Path] = file.Content
-		paths[file.Path] = true
+	path := ""
+	oldText, nextText := "", ""
+	if before != nil {
+		path = before.Path
+		oldText = before.Content
 	}
-	ordered := make([]string, 0, len(paths))
-	for path := range paths {
-		ordered = append(ordered, path)
+	if after != nil {
+		path = after.Path
+		nextText = after.Content
 	}
-	sort.Strings(ordered)
-	var files []importer.GeneratedFile
-	for _, path := range ordered {
-		old, err := splitImportDesign(oldFiles[path])
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+	old, err := splitImportDesign(oldText)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	next, err := splitImportDesign(nextText)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var existing importDesign
+	var original string
+	if outDir != "" {
+		content, e := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(path)))
+		if e != nil && !os.IsNotExist(e) {
+			return nil, e
 		}
-		next, err := splitImportDesign(newFiles[path])
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		changed := selection[path]
-		if len(changed) == 0 {
-			continue
-		}
-		var existing importDesign
-		var original string
-		if outDir != "" {
-			content, e := os.ReadFile(filepath.Join(outDir, filepath.FromSlash(path)))
-			if e != nil && !os.IsNotExist(e) {
-				return nil, e
+		if e == nil {
+			original = string(content)
+			existing, err = splitImportDesign(original)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
 			}
-			if e == nil {
-				original = string(content)
-				existing, err = splitImportDesign(original)
-				if err != nil {
-					return nil, fmt.Errorf("%s: %w", path, err)
-				}
-			}
-		}
-		if outDir != "" && existing.blocks == nil {
-			// A new document needs all local declarations to remain self-contained.
-			if content, ok := newFiles[path]; ok {
-				files = append(files, importer.GeneratedFile{Path: path, Content: content})
-			}
-			continue
-		}
-		if existing.blocks == nil {
-			existing = importDesign{blocks: make(map[string]string)}
-			for _, key := range next.order {
-				if importDirective(key) || changed[key] {
-					existing.order = append(existing.order, key)
-					existing.blocks[key] = next.blocks[key]
-				}
-			}
-			for _, key := range old.order {
-				if changed[key] && next.blocks[key] == "" && !importDirective(key) {
-					fmt.Fprintf(os.Stderr, "removed %s from %s\n", key, path)
-				}
-			}
-		} else {
-			for key := range changed {
-				text, ok := next.blocks[key]
-				if !ok {
-					delete(existing.blocks, key)
-				} else {
-					existing.blocks[key] = text
-				}
-			}
-			seen := make(map[string]bool)
-			for _, key := range existing.order {
-				seen[key] = true
-			}
-			for _, key := range next.order {
-				if changed[key] && !seen[key] {
-					existing.order = append(existing.order, key)
-				}
-			}
-			// If the final source declaration disappeared, retain the document version.
-			if _, ok := existing.blocks["version"]; !ok && old.blocks["version"] != "" {
-				existing.blocks["version"] = old.blocks["version"]
-			}
-		}
-		content := renderImportDesign(existing)
-		if content != original {
-			files = append(files, importer.GeneratedFile{Path: path, Content: content})
 		}
 	}
-	return files, nil
+	if outDir != "" && existing.blocks == nil {
+		// New documents include all local declarations for type resolution.
+		return after, nil
+	}
+	var removed []string
+	for _, key := range old.order {
+		if changed[key] && next.blocks[key] == "" && !importDirective(key) {
+			removed = append(removed, key)
+		}
+	}
+	if existing.blocks == nil {
+		existing = importDesign{blocks: make(map[string]string)}
+		for _, key := range next.order {
+			if importDirective(key) || changed[key] {
+				existing.order = append(existing.order, key)
+				existing.blocks[key] = next.blocks[key]
+			}
+		}
+	} else {
+		for key := range changed {
+			if text, ok := next.blocks[key]; ok {
+				existing.blocks[key] = text
+			} else {
+				delete(existing.blocks, key)
+			}
+		}
+		seen := make(map[string]bool)
+		for _, key := range existing.order {
+			seen[key] = true
+		}
+		for _, key := range next.order {
+			if changed[key] && !seen[key] {
+				existing.order = append(existing.order, key)
+			}
+		}
+	}
+	// A removed final declaration leaves a valid, version-only design.
+	if _, ok := existing.blocks["version"]; !ok && old.blocks["version"] != "" {
+		existing.blocks["version"] = old.blocks["version"]
+		if len(existing.order) == 0 {
+			existing.order = append(existing.order, "version")
+		}
+	}
+	content := renderImportDesign(existing)
+	if content == original && len(removed) == 0 {
+		return nil, nil
+	}
+	return &importer.GeneratedFile{Path: path, Content: content, Removed: removed}, nil
 }
 
-func changedImportDeclarations(before, after importer.Result) (map[string]map[string]bool, error) {
-	oldFiles, newFiles := make(map[string]string), make(map[string]string)
-	paths := make(map[string]bool)
-	for _, file := range before.Files {
-		oldFiles[file.Path] = file.Content
-		paths[file.Path] = true
+func changedImportDeclarations(before, after *importer.GeneratedFile) (map[string]bool, error) {
+	oldText, nextText := "", ""
+	var oldSources, nextSources map[string]string
+	if before != nil {
+		oldText = before.Content
+		oldSources = before.Sources
 	}
-	for _, file := range after.Files {
-		newFiles[file.Path] = file.Content
-		paths[file.Path] = true
+	if after != nil {
+		nextText = after.Content
+		nextSources = after.Sources
 	}
-	selection := make(map[string]map[string]bool)
-	for path := range paths {
-		old, err := splitImportDesign(oldFiles[path])
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		next, err := splitImportDesign(newFiles[path])
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-		changed := make(map[string]bool)
-		for key, text := range old.blocks {
-			if next.blocks[key] != text {
-				changed[key] = true
-			}
-		}
-		for key, text := range next.blocks {
-			if old.blocks[key] != text {
-				changed[key] = true
-			}
-		}
-		for key, text := range before.Sources[path] {
-			if after.Sources[path][key] != text {
-				changed[key] = true
-			}
-		}
-		for key, text := range after.Sources[path] {
-			if before.Sources[path][key] != text {
-				changed[key] = true
-			}
-		}
-		// Ignore source declarations deliberately omitted by the language importer.
-		for key := range changed {
-			if _, a := old.blocks[key]; !a {
-				if _, b := next.blocks[key]; !b {
-					delete(changed, key)
-				}
-			}
-		}
-		if len(changed) > 0 {
-			selection[path] = changed
+	old, err := splitImportDesign(oldText)
+	if err != nil {
+		return nil, err
+	}
+	next, err := splitImportDesign(nextText)
+	if err != nil {
+		return nil, err
+	}
+	changed := make(map[string]bool)
+	for key, text := range old.blocks {
+		if next.blocks[key] != text {
+			changed[key] = true
 		}
 	}
-	return selection, nil
+	for key, text := range next.blocks {
+		if old.blocks[key] != text {
+			changed[key] = true
+		}
+	}
+	for key, text := range oldSources {
+		if nextSources[key] != text {
+			changed[key] = true
+		}
+	}
+	for key, text := range nextSources {
+		if oldSources[key] != text {
+			changed[key] = true
+		}
+	}
+	for key := range changed {
+		if _, a := old.blocks[key]; !a {
+			if _, b := next.blocks[key]; !b {
+				delete(changed, key)
+			}
+		}
+	}
+	return changed, nil
 }

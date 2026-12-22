@@ -134,10 +134,24 @@ runs only for selected declarations. Existing outputs preserve unrelated
 declarations, but replace refinements within selected declarations. New output
 files include all local declarations. Removed declarations are removed from
 existing designs; emptied files keep their version directive. Syntax errors in
-an affected existing design prevent writes. Stdout without `--out-dir` contains
+an affected existing design prevent its replacement; earlier completed files remain. Stdout without `--out-dir` contains
 a partial design for review and reports removals on stderr.
 
 Review and lint affected designs using the same workflow as a full import.
+
+## Progressive output
+
+The CLI indexes source context, then consumes complete design documents one at a
+time. Optional inference runs per output. Each output passes local lint checks
+before an atomic write; reference and conformance checks run after generation,
+when included outputs exist. Earlier files remain written if later generation,
+validation, or final cross-file lint fails. Warnings are reported on stderr.
+
+Stdout includes a `# ==== path ====` comment before each document, including a
+single output. Temporary files supply validation and Git comparison context;
+generated document contents do not accumulate as one in-memory result in the CLI.
+Source indexing and final semantic analysis still use memory. Review and lint
+again after refining imported designs.
 
 ## Mapping source concepts to BHaus
 

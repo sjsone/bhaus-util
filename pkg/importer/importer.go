@@ -2,7 +2,9 @@
 package importer
 
 import (
+	"context"
 	"fmt"
+	"iter"
 	"sort"
 )
 
@@ -16,6 +18,8 @@ type SourceFile struct {
 type GeneratedFile struct {
 	Path    string
 	Content string
+	Sources map[string]string // declaration name → complete source fingerprint
+	Removed []string          // removed declarations reported by the shared output runner
 }
 
 // SkippedFile describes an output that an importer deliberately did not generate and gives the user-facing reason.
@@ -45,6 +49,44 @@ func (o Options) ResolverFor(path, name string) *IntentResolver {
 	return o.IntentResolver
 }
 
+// Event contains exactly one file, skip report, or validation-only context file.
+// Context files support partial Git output on stdout without inventing unresolved
+// references to declarations deliberately omitted from that output.
+type Event struct {
+	File        *GeneratedFile
+	Skipped     *SkippedFile
+	ContextFile *GeneratedFile
+}
+
+// Collect is the compatibility adapter for callers which need a complete result.
+// The CLI consumes Stream directly and does not accumulate generated contents.
+func Collect(events iter.Seq2[Event, error]) (Result, error) {
+	result := Result{Sources: make(map[string]map[string]string)}
+	for event, err := range events {
+		if err != nil {
+			return Result{}, err
+		}
+		if event.File != nil {
+			result.Files = append(result.Files, *event.File)
+			result.Sources[event.File.Path] = event.File.Sources
+		}
+		if event.Skipped != nil {
+			result.Skipped = append(result.Skipped, *event.Skipped)
+		}
+	}
+	return result, nil
+}
+
+// WithContext gives this run its own resolver without mutating registry state.
+func (o Options) WithContext(ctx context.Context) Options {
+	if o.IntentResolver != nil {
+		resolver := *o.IntentResolver
+		resolver.Context = ctx
+		o.IntentResolver = &resolver
+	}
+	return o
+}
+
 // OptionsImporter accepts per-call options without making configuration mutable on the shared importer registry.
 type OptionsImporter interface {
 	ImportWithOptions(sources []SourceFile, options Options) (Result, error)
@@ -56,7 +98,10 @@ type Importer interface {
 	Language() string
 	// Extensions lists the source filename extensions accepted by the importer.
 	Extensions() []string
-	// Import extracts design documents from source files.
+	// Stream indexes source context, then yields one complete output at a time.
+	// Returning false from yield stops generation before the next file.
+	Stream(context.Context, []SourceFile, Options) iter.Seq2[Event, error]
+	// Import collects the stream for compatibility with callers needing a result.
 	Import(sources []SourceFile) (Result, error)
 }
 

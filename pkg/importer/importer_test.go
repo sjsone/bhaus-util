@@ -1,6 +1,10 @@
 package importer
 
-import "testing"
+import (
+	"context"
+	"iter"
+	"testing"
+)
 
 type fakeImporter struct{ language string }
 
@@ -37,4 +41,8 @@ func TestAvailableSorted(t *testing.T) {
 	if len(got) != 2 || got[0] != "go" || got[1] != "swift" {
 		t.Fatalf("available(): got %v, want [go swift]", got)
 	}
+}
+
+func (fakeImporter) Stream(context.Context, []SourceFile, Options) iter.Seq2[Event, error] {
+	return func(func(Event, error) bool) {}
 }

@@ -43,32 +43,36 @@ type context struct {
 
 type rule func(*context) []Diagnostic
 
-// all is ordered for maintainability; Check sorts the resulting diagnostics by source position before returning them.
-var all = []rule{
-	ruleSyntax,
-	ruleUnresolved,
-	ruleDuplicate,
-	ruleNaming,
-	ruleStructure,
-	ruleUnknownType,
-	ruleIntentCount,
-	ruleBooleanParameter,
-	ruleAmbiguousParameters,
-	ruleParameterCount,
-	ruleDuplicateImplements,
-	ruleRedundantUnion,
-	ruleIntentMood,
-	ruleDuplicateIntent,
-	ruleDuplicateConnection,
-	ruleSelfConnection,
-	ruleDuplicateParameter,
-	ruleInvalidTypeTarget,
-	ruleInvalidInheritance,
-	ruleInvalidConformance,
-	ruleProtocolConformance,
-	ruleOverride,
-	ruleBitsWidth,
-	ruleUnmatchedInclude,
+// local rules need only the current document. Context rules run after all
+// generated INCLUDE targets are available, avoiding false forward references.
+var local = []rule{
+	ruleSyntax, ruleNaming, ruleStructure, ruleUnknownType, ruleIntentCount,
+	ruleBooleanParameter, ruleAmbiguousParameters, ruleParameterCount,
+	ruleRedundantUnion, ruleIntentMood, ruleDuplicateIntent, ruleDuplicateConnection,
+	ruleSelfConnection, ruleDuplicateParameter, ruleBitsWidth,
+}
+var contextual = []rule{
+	ruleUnresolved, ruleDuplicate, ruleDuplicateImplements, ruleInvalidTypeTarget,
+	ruleInvalidInheritance, ruleInvalidConformance, ruleProtocolConformance,
+	ruleOverride, ruleUnmatchedInclude,
+}
+var all = append(append([]rule(nil), local...), contextual...)
+
+// CheckLocal validates a document without requiring referenced files to exist.
+func CheckLocal(file *ast.File) []Diagnostic {
+	c := &context{uri: file.URI, file: file}
+	var diagnostics []Diagnostic
+	for _, check := range local {
+		diagnostics = append(diagnostics, check(c)...)
+	}
+	sortDiagnostics(diagnostics)
+	return diagnostics
+}
+
+// CheckContextFiles checks references, conformance and global declarations once
+// the fileset is complete. Local diagnostics have already been reported.
+func CheckContextFiles(files map[string]*ast.File, targets []string) []Diagnostic {
+	return checkFiles(files, targets, contextual)
 }
 
 // Check runs every rule over files and returns diagnostics for targetURI.
@@ -78,6 +82,10 @@ func Check(files map[string]*ast.File, targetURI string) []Diagnostic {
 
 // CheckFiles shares semantic analysis across the selected targets. Results are sorted by URI and source position and repeated targets are checked once.
 func CheckFiles(files map[string]*ast.File, targetURIs []string) []Diagnostic {
+	return checkFiles(files, targetURIs, all)
+}
+
+func checkFiles(files map[string]*ast.File, targetURIs []string, checks []rule) []Diagnostic {
 	table := analysis.BuildSymbolTable(files)
 	refs := analysis.CollectReferences(files, table)
 	seen := make(map[string]bool)
@@ -87,8 +95,13 @@ func CheckFiles(files map[string]*ast.File, targetURIs []string) []Diagnostic {
 			continue
 		}
 		seen[uri] = true
-		diagnostics = append(diagnostics, checkFile(files, uri, table, refs)...)
+		diagnostics = append(diagnostics, checkFile(files, uri, table, refs, checks)...)
 	}
+	sortDiagnostics(diagnostics)
+	return diagnostics
+}
+
+func sortDiagnostics(diagnostics []Diagnostic) {
 	sort.SliceStable(diagnostics, func(i, j int) bool {
 		a, b := diagnostics[i], diagnostics[j]
 		if a.URI != b.URI {
@@ -99,10 +112,9 @@ func CheckFiles(files map[string]*ast.File, targetURIs []string) []Diagnostic {
 		}
 		return a.Span.Start.Column < b.Span.Start.Column
 	})
-	return diagnostics
 }
 
-func checkFile(files map[string]*ast.File, targetURI string, table *analysis.SymbolTable, refs []analysis.Reference) []Diagnostic {
+func checkFile(files map[string]*ast.File, targetURI string, table *analysis.SymbolTable, refs []analysis.Reference, checks []rule) []Diagnostic {
 	c := &context{
 		uri:   targetURI,
 		file:  files[targetURI],
@@ -112,7 +124,7 @@ func checkFile(files map[string]*ast.File, targetURI string, table *analysis.Sym
 	}
 
 	var diagnostics []Diagnostic
-	for _, check := range all {
+	for _, check := range checks {
 		diagnostics = append(diagnostics, check(c)...)
 	}
 	return diagnostics
