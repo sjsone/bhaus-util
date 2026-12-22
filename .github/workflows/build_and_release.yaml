@@ -39,6 +39,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: "bhaus-util/go.mod"
+          cache-dependency-path: "bhaus-util/go.sum"
 
       # The grammar binding is cgo (bindings/go/binding.go #includes
       # src/parser.c), so a C compiler is required to build or test anything
@@ -139,6 +140,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: "bhaus-util/go.mod"
+          cache-dependency-path: "bhaus-util/go.sum"
 
       # zig is only needed on the ubuntu (linux/windows) legs — the darwin
       # legs cross-arch build with the macos-latest runner's own clang,
